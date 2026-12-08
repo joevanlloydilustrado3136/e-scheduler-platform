@@ -1,4 +1,5 @@
 import type { Role } from '../types'
+import { roleHome } from './roles'
 
 export interface Portal {
   role: Role
@@ -6,6 +7,7 @@ export interface Portal {
 }
 
 const KEY = 'escheduler_portal'
+const ENTERED = 'escheduler_entered'
 
 export function getPortal(): Portal | null {
   try {
@@ -24,9 +26,32 @@ export function setPortal(p: Portal) {
   }
 }
 
+// true once the user has passed the "Signing you in" and "Welcome back" screens in this tab
+export function hasEntered(): boolean {
+  try {
+    return sessionStorage.getItem(ENTERED) === '1'
+  } catch {
+    return false
+  }
+}
+
+export function markEntered() {
+  try {
+    sessionStorage.setItem(ENTERED, '1')
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+// where to send a signed-in user: the transition screens first, then the dashboard
+export function afterLoginPath(role: Role): string {
+  return hasEntered() ? roleHome[role] : '/signing-in'
+}
+
 export function clearPortal() {
   try {
     sessionStorage.removeItem(KEY)
+    sessionStorage.removeItem(ENTERED)
   } catch {
     /* storage unavailable */
   }

@@ -2,8 +2,7 @@ import { useState } from 'react'
 import { Navigate, useNavigate } from 'react-router-dom'
 import AuthLayout from '../components/AuthLayout'
 import { useAuth } from '../context/AuthContext'
-import { roleHome } from '../lib/roles'
-import { setPortal } from '../lib/portal'
+import { afterLoginPath, setPortal } from '../lib/portal'
 import type { Role } from '../types'
 
 const roles: { role: Role; letter: string; color: string; title: string; desc: string }[] = [
@@ -25,7 +24,7 @@ export default function PortalSelect() {
   const [role, setRole] = useState<Role | null>(null)
   const [department, setDepartment] = useState<string | null>(null)
 
-  if (user) return <Navigate to={roleHome[user.role]} replace />
+  if (user) return <Navigate to={afterLoginPath(user.role)} replace />
 
   const needsDepartment = role !== null && role !== 'dean'
   const ready = role !== null && (!needsDepartment || department !== null)

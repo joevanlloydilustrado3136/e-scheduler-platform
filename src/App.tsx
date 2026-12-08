@@ -3,6 +3,8 @@ import ProtectedRoute from './components/ProtectedRoute'
 import Login from './pages/Login'
 import Placeholder from './pages/Placeholder'
 import PortalSelect from './pages/PortalSelect'
+import SigningIn from './pages/SigningIn'
+import Welcome from './pages/Welcome'
 
 export default function App() {
   return (
@@ -10,6 +12,11 @@ export default function App() {
       <Route path="/" element={<PortalSelect />} />
       <Route path="/login" element={<Login />} />
       <Route path="/unauthorized" element={<Placeholder title="Access denied" />} />
+
+      <Route element={<ProtectedRoute allowed={['student', 'faculty', 'chairperson', 'dean']} />}>
+        <Route path="/signing-in" element={<SigningIn />} />
+        <Route path="/welcome" element={<Welcome />} />
+      </Route>
 
       <Route element={<ProtectedRoute allowed={['chairperson']} />}>
         <Route path="/chairperson/dashboard" element={<Placeholder title="Chairperson Dashboard" />} />

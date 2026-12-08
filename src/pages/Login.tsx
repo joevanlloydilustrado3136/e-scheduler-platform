@@ -1,14 +1,13 @@
 import { useState, type FormEvent } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import AuthLayout from '../components/AuthLayout'
 import { useAuth } from '../context/AuthContext'
 import { findByEmail } from '../data/mockUsers'
-import { clearPortal, getPortal } from '../lib/portal'
-import { badgeText, roleHome, roleLabel } from '../lib/roles'
+import { afterLoginPath, clearPortal, getPortal } from '../lib/portal'
+import { badgeText, roleLabel } from '../lib/roles'
 
 export default function Login() {
   const { user, login } = useAuth()
-  const location = useLocation()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
@@ -16,9 +15,8 @@ export default function Login() {
 
   const portal = getPortal()
   const matched = findByEmail(email)
-  const from = (location.state as { from?: { pathname: string } } | null)?.from?.pathname
 
-  if (user) return <Navigate to={from ?? roleHome[user.role]} replace />
+  if (user) return <Navigate to={afterLoginPath(user.role)} replace />
   if (!portal) return <Navigate to="/" replace />
 
   function onSubmit(e: FormEvent) {
