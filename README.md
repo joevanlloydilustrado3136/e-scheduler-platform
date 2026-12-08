@@ -1,75 +1,51 @@
-# React + TypeScript + Vite
+# E-Scheduler Platform (CBIT)
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Frontend prototype of the E-Scheduler Platform for the College of Business and Information Technology (CBIT), MSU-Naawan. Built for CCC 181 (final project). It uses mock data only; there is no backend.
 
-Currently, two official plugins are available:
+## Tech stack
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+React, TypeScript, Vite, Tailwind CSS, React Router. Packaged with Docker and Nginx. Checked by GitHub Actions and deployed on Vercel.
 
-## React Compiler
+## Features (current)
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+- Role-based portal selection (Student, Faculty, Chairperson, Dean) with department
+- Login that verifies the chosen role and department against the real account
+- Account lock for 15 minutes after 5 failed sign-in attempts
+- Signing-in and welcome screens before the dashboard
+- Protected routes: each role can only open its own pages
 
-## Expanding the ESLint configuration
+## Run locally
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+1. Install Node.js.
+2. Run: `npm install`
+3. Run: `npm run dev`
+4. Open: http://localhost:5173
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+## Run with Docker
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+1. Install Docker Desktop and make sure it is running.
+2. Run: `docker compose up --build -d`
+3. Open: http://localhost:8080
+4. Stop: `docker compose down`
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## Demo accounts
 
-```
+Mock data only. The password for every account is `Demo@1234`.
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+| Role | Department / Program | Email |
+|---|---|---|
+| Dean | CBIT | lilibeth.coronel@msunaawan.edu.ph |
+| Chairperson | DIT | vivian.alfonso@msunaawan.edu.ph |
+| Chairperson | DABM | roberto.navarro@msunaawan.edu.ph |
+| Chairperson | DHM | teresita.domingo@msunaawan.edu.ph |
+| Faculty | DIT | maria.clara@msunaawan.edu.ph |
+| Faculty | DABM | carlos.villanueva@msunaawan.edu.ph |
+| Faculty | DHM | angelica.tan@msunaawan.edu.ph |
+| Student | DIT (BSIT 3A) | juan.delacruz@msunaawan.edu.ph |
+| Student | DABM (BSBA 2A) | patricia.lopez@msunaawan.edu.ph |
+| Student | DHM (BSHM 3A) | miguel.bautista@msunaawan.edu.ph |
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+## Notes
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-
-```
+- Passwords in the mock data are visible in the frontend code. Never use real passwords.
+- Out of scope for this prototype: a backend, real Google sign-in, and the Designated Staff role.
