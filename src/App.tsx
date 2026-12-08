@@ -1,3 +1,4 @@
+import type { ReactElement } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import ProtectedRoute from './components/ProtectedRoute'
@@ -7,10 +8,16 @@ import ModulePage from './pages/ModulePage'
 import Placeholder from './pages/Placeholder'
 import PortalSelect from './pages/PortalSelect'
 import SigningIn from './pages/SigningIn'
+import MySchedule from './pages/student/MySchedule'
 import Welcome from './pages/Welcome'
 import type { Role } from './types'
 
 const roles: Role[] = ['chairperson', 'dean', 'faculty', 'student']
+
+// Pages that are already built. Everything else still shows the "coming next" page.
+const built: Record<string, ReactElement> = {
+  '/student/schedule': <MySchedule />,
+}
 
 export default function App() {
   return (
@@ -28,7 +35,7 @@ export default function App() {
         <Route key={role} element={<ProtectedRoute allowed={[role]} />}>
           <Route element={<AppShell />}>
             {navByRole[role].map((item) => (
-              <Route key={item.path} path={item.path} element={<ModulePage title={item.label} />} />
+              <Route key={item.path} path={item.path} element={built[item.path] ?? <ModulePage title={item.label} />} />
             ))}
             <Route path={profilePath[role]} element={<ModulePage title="Profile & Settings" />} />
           </Route>
