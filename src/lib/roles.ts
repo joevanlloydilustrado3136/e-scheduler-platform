@@ -7,7 +7,7 @@ export const roleHome: Record<Role, string> = {
   student: '/student/schedule',
 }
 
-const roleLabel: Record<Role, string> = {
+export const roleLabel: Record<Role, string> = {
   chairperson: 'Chairperson',
   dean: 'Dean',
   faculty: 'Faculty',

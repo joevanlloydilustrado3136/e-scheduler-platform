@@ -2,10 +2,12 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './components/ProtectedRoute'
 import Login from './pages/Login'
 import Placeholder from './pages/Placeholder'
+import PortalSelect from './pages/PortalSelect'
 
 export default function App() {
   return (
     <Routes>
+      <Route path="/" element={<PortalSelect />} />
       <Route path="/login" element={<Login />} />
       <Route path="/unauthorized" element={<Placeholder title="Access denied" />} />
 
@@ -22,7 +24,7 @@ export default function App() {
         <Route path="/student/schedule" element={<Placeholder title="Student: My Schedule" />} />
       </Route>
 
-      <Route path="*" element={<Navigate to="/login" replace />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )
 }

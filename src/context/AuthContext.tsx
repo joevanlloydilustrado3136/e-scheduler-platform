@@ -1,17 +1,20 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import type { User } from '../types'
+import type { Role, User } from '../types'
 import { findByEmail, findById } from '../data/mockUsers'
+import { roleLabel } from '../lib/roles'
+import { clearPortal } from '../lib/portal'
 
 const KEY = 'escheduler_session'
 const MAX_ATTEMPTS = 5
 const LOCK_MS = 15 * 60 * 1000
 const attempts: Record<string, { count: number; lockedUntil: number }> = {}
 
+type Expected = { role: Role; department?: string }
 type LoginResult = { ok: true; user: User } | { ok: false; error: string }
 
 interface AuthCtx {
   user: User | null
-  login: (email: string, password: string) => LoginResult
+  login: (email: string, password: string, expected?: Expected) => LoginResult
   logout: () => void
 }
 
@@ -29,7 +32,7 @@ function readSession(): User | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(readSession)
 
-  const login = (email: string, password: string): LoginResult => {
+  const login = (email: string, password: string, expected?: Expected): LoginResult => {
     const key = email.trim().toLowerCase()
     const a = attempts[key] ?? { count: 0, lockedUntil: 0 }
 
@@ -48,6 +51,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return { ok: false, error: 'Authentication failed. Incorrect password or email.' }
     }
 
+    // The portal choice is only a hint: the real account decides.
+    if (expected) {
+      if (found.role !== expected.role) {
+        return { ok: false, error: `This account is not a ${roleLabel[expected.role]} account.` }
+      }
+      if (expected.role !== 'dean' && expected.department && found.department !== expected.department) {
+        return { ok: false, error: `This account does not belong to ${expected.department}.` }
+      }
+    }
+
     attempts[key] = { count: 0, lockedUntil: 0 }
     setUser(found)
     try {
@@ -60,6 +73,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = () => {
     setUser(null)
+    clearPortal()
     try {
       localStorage.removeItem(KEY)
     } catch {
