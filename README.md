@@ -49,3 +49,26 @@ Mock data only. The password for every account is `Demo@1234`.
 
 - Passwords in the mock data are visible in the frontend code. Never use real passwords.
 - Out of scope for this prototype: a backend, real Google sign-in, and the Designated Staff role.
+
+
+## Deployment
+
+**Live site:** https://cbit-e-scheduler.vercel.app
+
+The app is deployed on Vercel from the `main` branch.
+
+### How the pipeline works
+
+- **CI (GitHub Actions):** `.github/workflows/ci.yml` installs the packages, runs lint, and builds the app on every push and every pull request to `main`.
+- **CD (Vercel):** every pull request gets a preview link, and every merge into `main` updates the production site automatically.
+- `main` is protected: changes go through a pull request, and the `build-and-test` check must pass before merging.
+
+### Run the project locally
+
+1. `npm install`
+2. `npm run dev`
+3. Open http://localhost:5173
+
+### Run with Docker
+
+See the "Run with Docker" section above (`docker compose up --build -d`, then http://localhost:8080).
