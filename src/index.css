@@ -3,3 +3,10 @@
 @theme {
   --font-sans: "Inter Variable", ui-sans-serif, system-ui, sans-serif;
 }
+
+@media print {
+  header,
+  aside {
+    display: none !important;
+  }
+}
