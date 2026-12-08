@@ -2,14 +2,14 @@ import type { ReactNode } from 'react'
 
 export default function AuthLayout({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
   return (
-    <div className="min-h-screen bg-[linear-gradient(90deg,#f59e0b_0%,#1e3a8a_66%,#1e3a8a_100%)]">
+    <div className="flex min-h-screen flex-col bg-[linear-gradient(90deg,#f59e0b_0%,#1e3a8a_66%,#1e3a8a_100%)]">
       <header className="flex items-center gap-3 px-6 py-5">
         <img src="/msu-logo.png" alt="MSU-Naawan seal" className="h-12 w-12" />
         <span className="text-[15px] text-slate-800">Mindanao State University at Naawan</span>
       </header>
 
       <main
-        className={`grid items-center gap-10 px-6 pb-10 lg:min-h-[calc(100vh-88px)] lg:px-20 ${
+        className={`grid flex-1 items-center gap-10 px-6 pb-6 lg:px-20 ${
           wide ? 'lg:grid-cols-[1fr_580px]' : 'lg:grid-cols-[1fr_440px]'
         }`}
       >
@@ -30,6 +30,10 @@ export default function AuthLayout({ children, wide = false }: { children: React
 
         {children}
       </main>
+
+      <footer className="px-6 pb-5 text-center text-[11px] text-white/80 lg:px-20 lg:text-left">
+        CBIT · MSU-Naawan · 1st Sem AY 2026–2027
+      </footer>
     </div>
   )
 }
