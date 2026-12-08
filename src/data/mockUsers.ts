@@ -26,3 +26,9 @@ export const findByEmail = (email: string) =>
   users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase())
 
 export const findById = (id: string) => users.find((u) => u.id === id)
+
+// Mock only: the new password lasts until the page is reloaded
+export function updatePassword(id: string, newPassword: string) {
+  const u = users.find((x) => x.id === id)
+  if (u) u.password = newPassword
+}

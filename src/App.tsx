@@ -5,8 +5,10 @@ import ProtectedRoute from './components/ProtectedRoute'
 import { navByRole, profilePath } from './config/navigation'
 import Login from './pages/Login'
 import ModulePage from './pages/ModulePage'
+import NotificationsPage from './pages/NotificationsPage'
 import Placeholder from './pages/Placeholder'
 import PortalSelect from './pages/PortalSelect'
+import ProfileSettings from './pages/ProfileSettings'
 import SigningIn from './pages/SigningIn'
 import MySchedule from './pages/student/MySchedule'
 import Welcome from './pages/Welcome'
@@ -17,6 +19,10 @@ const roles: Role[] = ['chairperson', 'dean', 'faculty', 'student']
 // Pages that are already built. Everything else still shows the "coming next" page.
 const built: Record<string, ReactElement> = {
   '/student/schedule': <MySchedule />,
+  '/student/notifications': <NotificationsPage />,
+  '/faculty/notifications': <NotificationsPage />,
+  '/chairperson/notifications': <NotificationsPage />,
+  '/dean/notifications': <NotificationsPage />,
 }
 
 export default function App() {
@@ -37,7 +43,7 @@ export default function App() {
             {navByRole[role].map((item) => (
               <Route key={item.path} path={item.path} element={built[item.path] ?? <ModulePage title={item.label} />} />
             ))}
-            <Route path={profilePath[role]} element={<ModulePage title="Profile & Settings" />} />
+            <Route path={profilePath[role]} element={<ProfileSettings />} />
           </Route>
         </Route>
       ))}
