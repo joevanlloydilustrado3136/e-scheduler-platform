@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router-dom'
 import { accessNote, navByRole, profilePath } from '../config/navigation'
 import { useAuth } from '../context/AuthContext'
+import { useNotifications } from '../context/NotificationsContext'
 import { roleLabel } from '../lib/roles'
 import type { User } from '../types'
 
@@ -18,6 +19,7 @@ function initials(name: string) {
 
 function Sidebar({ user, onNavigate }: { user: User; onNavigate: () => void }) {
   const { logout } = useAuth()
+  const { unread } = useNotifications()
   const items = navByRole[user.role]
   const note = accessNote[user.role]
 
@@ -33,28 +35,31 @@ function Sidebar({ user, onNavigate }: { user: User; onNavigate: () => void }) {
 
       <p className="mt-2 px-[22px] text-[9.5px] font-bold tracking-wide text-blue-300">WORKSPACE</p>
       <ul className="mt-3 space-y-2 px-3.5">
-        {items.map((item) => (
-          <li key={item.path}>
-            <NavLink
-              to={item.path}
-              onClick={onNavigate}
-              className={({ isActive }) =>
-                `flex h-[34px] items-center justify-between rounded-lg pl-9 pr-3 text-[12.5px] ${
-                  isActive
-                    ? 'bg-blue-900 font-bold text-white shadow-[inset_3px_0_0_#fbbf24]'
-                    : 'text-blue-100 hover:bg-blue-900/60'
-                }`
-              }
-            >
-              {item.label}
-              {item.badge ? (
-                <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-blue-950">
-                  {item.badge}
-                </span>
-              ) : null}
-            </NavLink>
-          </li>
-        ))}
+        {items.map((item) => {
+          const count = item.label === 'Notifications' ? unread(user.role) : 0
+          return (
+            <li key={item.path}>
+              <NavLink
+                to={item.path}
+                onClick={onNavigate}
+                className={({ isActive }) =>
+                  `flex h-[34px] items-center justify-between rounded-lg pl-9 pr-3 text-[12.5px] ${
+                    isActive
+                      ? 'bg-blue-900 font-bold text-white shadow-[inset_3px_0_0_#fbbf24]'
+                      : 'text-blue-100 hover:bg-blue-900/60'
+                  }`
+                }
+              >
+                {item.label}
+                {count > 0 ? (
+                  <span className="grid h-5 min-w-5 place-items-center rounded-full bg-amber-400 px-1 text-[10px] font-bold text-blue-950">
+                    {count}
+                  </span>
+                ) : null}
+              </NavLink>
+            </li>
+          )
+        })}
       </ul>
 
       <div className="mt-auto">
@@ -90,12 +95,14 @@ function Sidebar({ user, onNavigate }: { user: User; onNavigate: () => void }) {
 
 export default function AppShell() {
   const { user } = useAuth()
+  const { unread } = useNotifications()
   const [open, setOpen] = useState(false)
 
   if (!user) return null
 
   const notifications = navByRole[user.role].find((i) => i.label === 'Notifications')
   const dept = user.role === 'dean' ? 'All departments' : (deptName[user.department ?? ''] ?? '')
+  const unreadCount = unread(user.role)
 
   return (
     <div className="min-h-screen bg-[#f0eee9]">
@@ -138,10 +145,10 @@ export default function AppShell() {
             {notifications && (
               <Link
                 to={notifications.path}
-                aria-label="Notifications"
+                aria-label={`Notifications, ${unreadCount} unread`}
                 className="rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-bold text-blue-950"
               >
-                🔔 {notifications.badge}
+                🔔 {unreadCount}
               </Link>
             )}
             <span className="rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-blue-950">
