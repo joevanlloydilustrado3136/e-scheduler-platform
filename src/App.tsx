@@ -3,6 +3,9 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import AppShell from './components/AppShell'
 import ProtectedRoute from './components/ProtectedRoute'
 import { navByRole, profilePath } from './config/navigation'
+import FacultyDashboard from './pages/faculty/Dashboard'
+import TeachingSchedule from './pages/faculty/TeachingSchedule'
+import Unpublished from './pages/faculty/Unpublished'
 import Login from './pages/Login'
 import ModulePage from './pages/ModulePage'
 import NotificationsPage from './pages/NotificationsPage'
@@ -20,6 +23,9 @@ const roles: Role[] = ['chairperson', 'dean', 'faculty', 'student']
 const built: Record<string, ReactElement> = {
   '/student/schedule': <MySchedule />,
   '/student/notifications': <NotificationsPage />,
+  '/faculty/dashboard': <FacultyDashboard />,
+  '/faculty/schedule': <TeachingSchedule />,
+  '/faculty/unpublished': <Unpublished />,
   '/faculty/notifications': <NotificationsPage />,
   '/chairperson/notifications': <NotificationsPage />,
   '/dean/notifications': <NotificationsPage />,
