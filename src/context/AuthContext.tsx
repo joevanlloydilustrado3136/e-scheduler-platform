@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
 import type { Role, User } from '../types'
-import { findByEmail, findById } from '../data/mockUsers'
+import { findByEmail, findById, saveProfile, updatePassword, type ProfilePrefs } from '../data/mockUsers'
 import { roleLabel } from '../lib/roles'
 import { clearPortal } from '../lib/portal'
 
@@ -16,6 +16,8 @@ interface AuthCtx {
   user: User | null
   login: (email: string, password: string, expected?: Expected) => LoginResult
   logout: () => void
+  updateProfile: (changes: ProfilePrefs) => void
+  changePassword: (newPassword: string) => void
 }
 
 const AuthContext = createContext<AuthCtx | null>(null)
@@ -81,7 +83,29 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }
 
-  return <AuthContext.Provider value={{ user, login, logout }}>{children}</AuthContext.Provider>
+  // Re-read the account so every screen (sidebar, greeting) shows the new values at once
+  const refresh = (id: string) => {
+    const fresh = findById(id)
+    if (fresh) setUser({ ...fresh })
+  }
+
+  const updateProfile = (changes: ProfilePrefs) => {
+    if (!user) return
+    saveProfile(user.id, changes)
+    refresh(user.id)
+  }
+
+  const changePassword = (newPassword: string) => {
+    if (!user) return
+    updatePassword(user.id, newPassword)
+    refresh(user.id)
+  }
+
+  return (
+    <AuthContext.Provider value={{ user, login, logout, updateProfile, changePassword }}>
+      {children}
+    </AuthContext.Provider>
+  )
 }
 
 // eslint-disable-next-line react-refresh/only-export-components
