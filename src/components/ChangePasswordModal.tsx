@@ -1,12 +1,11 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../context/AuthContext'
-import { updatePassword } from '../data/mockUsers'
 
 const input =
   'h-10 w-full rounded-lg border bg-white px-3 text-sm text-slate-800 outline-none focus:ring-2 focus:ring-blue-800'
 
 export default function ChangePasswordModal({ onClose }: { onClose: () => void }) {
-  const { user } = useAuth()
+  const { user, changePassword } = useAuth()
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
@@ -35,7 +34,7 @@ export default function ChangePasswordModal({ onClose }: { onClose: () => void }
 
     setErrors(found)
     if (Object.keys(found).length === 0) {
-      updatePassword(account.id, next)
+      changePassword(next)
       setDone(true)
     }
   }

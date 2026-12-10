@@ -22,6 +22,45 @@ export const users: User[] = [
   { id: 'u10', name: 'Miguel Angelo T. Bautista', email: 'miguel.bautista@msunaawan.edu.ph', password: PASSWORD, role: 'student', college: 'CBIT', department: 'DHM', program: 'BSHM 3A' },
 ]
 
+// ---------- Saved profile changes (mock only: kept in this browser) ----------
+const PROFILE_KEY = 'escheduler_profiles'
+
+export interface ProfilePrefs {
+  name?: string
+  year?: string
+  semester?: string
+}
+
+function readProfiles(): Record<string, ProfilePrefs> {
+  try {
+    const raw = localStorage.getItem(PROFILE_KEY)
+    return raw ? (JSON.parse(raw) as Record<string, ProfilePrefs>) : {}
+  } catch {
+    return {}
+  }
+}
+
+// Apply the names saved earlier, so they survive a page refresh
+const savedProfiles = readProfiles()
+for (const u of users) {
+  const savedName = savedProfiles[u.id]?.name
+  if (savedName) u.name = savedName
+}
+
+export const getProfilePrefs = (id: string): ProfilePrefs => readProfiles()[id] ?? {}
+
+export function saveProfile(id: string, changes: ProfilePrefs) {
+  const all = readProfiles()
+  all[id] = { ...all[id], ...changes }
+  try {
+    localStorage.setItem(PROFILE_KEY, JSON.stringify(all))
+  } catch {
+    /* storage unavailable */
+  }
+  const u = users.find((x) => x.id === id)
+  if (u && changes.name) u.name = changes.name
+}
+
 export const findByEmail = (email: string) =>
   users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase())
 

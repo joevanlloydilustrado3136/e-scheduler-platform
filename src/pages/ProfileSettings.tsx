@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ChangePasswordModal from '../components/ChangePasswordModal'
 import { useAuth } from '../context/AuthContext'
+import { getProfilePrefs } from '../data/mockUsers'
 import { roleLabel } from '../lib/roles'
 import type { User } from '../types'
 
@@ -26,29 +27,45 @@ const box = 'h-11 w-full rounded-lg border px-3 text-sm outline-none'
 const label = 'mb-1 block text-[11px] font-bold text-blue-950'
 
 export default function ProfileSettings() {
-  const { user, logout } = useAuth()
+  const { user, logout, updateProfile } = useAuth()
+  const prefs = user ? getProfilePrefs(user.id) : {}
   const [fullName, setFullName] = useState(user?.name ?? '')
-  const [year, setYear] = useState('AY 2026–2027')
-  const [semester, setSemester] = useState('1st Semester')
+  const [year, setYear] = useState(prefs.year ?? 'AY 2026–2027')
+  const [semester, setSemester] = useState(prefs.semester ?? '1st Semester')
   const [showPassword, setShowPassword] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [nameError, setNameError] = useState('')
 
   if (!user) return null
 
-  const original = user.name
   const roleField =
     user.role === 'student'
       ? { label: 'Program / Year & Section', value: `Student · ${user.program} (CBIT)` }
       : { label: 'Role / Department', value: `${roleLabel[user.role]} · ${user.department ?? 'CBIT'}` }
 
   const save = () => {
+    const name = fullName.trim().replace(/\s+/g, ' ')
+    if (!name) {
+      setNameError('Full name is required.')
+      return
+    }
+    if (name.length > 60) {
+      setNameError('Full name must be 60 characters or fewer.')
+      return
+    }
+    setNameError('')
+    setFullName(name)
+    updateProfile({ name, year, semester })
     setSaved(true)
     window.setTimeout(() => setSaved(false), 3000)
   }
+
   const cancel = () => {
-    setFullName(original)
-    setYear('AY 2026–2027')
-    setSemester('1st Semester')
+    const stored = getProfilePrefs(user.id)
+    setFullName(user.name)
+    setYear(stored.year ?? 'AY 2026–2027')
+    setSemester(stored.semester ?? '1st Semester')
+    setNameError('')
   }
 
   return (
@@ -101,8 +118,10 @@ export default function ProfileSettings() {
               id="pf-name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
-              className={`${box} border-slate-200 bg-white font-bold text-blue-950`}
+              aria-invalid={nameError ? true : undefined}
+              className={`${box} bg-white font-bold text-blue-950 ${nameError ? 'border-red-500' : 'border-slate-200'}`}
             />
+            {nameError && <p className="mt-1 text-xs text-red-600">{nameError}</p>}
           </div>
           <div>
             <label htmlFor="pf-role" className={label}>{roleField.label}</label>
