@@ -58,15 +58,13 @@ export default function FacultySections() {
       ? ownFaculty
       : ownFaculty.filter((x) => x.role === roleFilter)
 
-  const activeCount = faculty.filter(
-    (x) => x.status === 'Active',
-  ).length
+  const activeCount = ownFaculty.filter(
+    (x) => x.status === 'Active').length
 
-  const leaveCount = faculty.filter(
-    (x) => x.status === 'On Study Leave',
-  ).length
+  const leaveCount = ownFaculty.filter(
+    (x) => x.status === 'On Study Leave').length
 
-  const totalRoster = faculty.length
+  const totalRoster = ownFaculty.length
 
   const openAdd = () => {
     setEditingId(null)
@@ -171,7 +169,7 @@ export default function FacultySections() {
           <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
             <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-blue-950">
               <p className="font-bold">
-                {activeCount} Active CBIT Faculty Members available for
+                {activeCount} Active {department} Faculty Members available for
                 scheduling ({leaveCount} on study leave)
               </p>
 
