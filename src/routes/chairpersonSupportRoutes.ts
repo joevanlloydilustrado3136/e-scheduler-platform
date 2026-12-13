@@ -1,6 +1,7 @@
 import type { ComponentType } from 'react'
 import FacultySections from '../pages/chairperson/FacultySections'
 import Rooms from '../pages/chairperson/Rooms'
+import Dashboard from '../pages/chairperson/Dashboard'
 
 // Owner: Member A (Dashboard, Faculty & sections, Rooms, Prospectus).
 // Add one line per finished page, for example:
@@ -9,5 +10,6 @@ import Rooms from '../pages/chairperson/Rooms'
 
 export const chairpersonSupportRoutes: Record<string, ComponentType> = {
   '/chairperson/faculty': FacultySections,
-    '/chairperson/rooms': Rooms
+    '/chairperson/rooms': Rooms,
+    '/chairperson/dashboard': Dashboard
 }
