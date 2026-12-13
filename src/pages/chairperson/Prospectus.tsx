@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -25,10 +24,12 @@ const initialForm = {
   courseCode: '',
   courseTitle: '',
   units: 3,
+  subjectType: 'Lecture' as NonNullable<ProspectusCourse['subjectType']>,
+  lectureHours: 2,
+  laboratoryHours: 3,
   prerequisites: '',
 }
 
-// Authentication wrapper: no conditional hooks.
 export default function Prospectus() {
   const { user } = useAuth()
 
@@ -57,8 +58,6 @@ export default function Prospectus() {
   )
 }
 
-// All stateful hooks are inside this component.
-// It only renders after a valid department is available.
 function ProspectusContent({
   department,
 }: {
@@ -133,6 +132,9 @@ function ProspectusContent({
       courseCode: course.courseCode,
       courseTitle: course.courseTitle,
       units: course.units,
+      subjectType: course.subjectType ?? 'Lecture',
+      lectureHours: course.lectureHours ?? 2,
+      laboratoryHours: course.laboratoryHours ?? 3,
       prerequisites: course.prerequisites,
     })
     setShowForm(true)
@@ -143,6 +145,22 @@ function ProspectusContent({
 
     if (!form.courseCode.trim() || !form.courseTitle.trim()) return
     if (!Number.isFinite(form.units) || form.units < 1 || form.units > 10) return
+
+    const totalHours = Math.round(form.units * 1.67)
+
+    if (
+      form.subjectType === 'Lecture + Laboratory' &&
+      (
+        form.lectureHours < 1 ||
+        form.laboratoryHours < 1 ||
+        form.lectureHours + form.laboratoryHours !== totalHours
+      )
+    ) {
+      window.alert(
+        `Lecture and laboratory hours must be positive and add up to ${totalHours} weekly hours for ${form.units} unit(s).`,
+      )
+      return
+    }
 
     const duplicateCode = courses.some(
       (course) =>
@@ -199,7 +217,6 @@ function ProspectusContent({
 
   return (
     <div className="space-y-6">
-      {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">
@@ -219,7 +236,6 @@ function ProspectusContent({
         </button>
       </div>
 
-      {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-5">
           <p className="text-sm text-gray-500">Total Courses</p>
@@ -246,7 +262,6 @@ function ProspectusContent({
         </div>
       </div>
 
-      {/* Curriculum Filters */}
       <div className="rounded-xl border border-gray-200 bg-white p-5">
         <div className="mb-4">
           <h2 className="font-semibold text-gray-900">
@@ -301,7 +316,6 @@ function ProspectusContent({
         </div>
       </div>
 
-      {/* Curriculum Courses */}
       <div className="overflow-hidden rounded-xl border border-gray-200 bg-white">
         <div className="border-b border-gray-200 p-5">
           <h2 className="font-semibold text-gray-900">
@@ -343,6 +357,8 @@ function ProspectusContent({
                   <th className="px-5 py-3">Course Title</th>
                   <th className="px-5 py-3">Year / Semester</th>
                   <th className="px-5 py-3">Units</th>
+                  <th className="px-5 py-3">Subject Type</th>
+                  <th className="px-5 py-3">Weekly Hours</th>
                   <th className="px-5 py-3">Prerequisites</th>
                   <th className="px-5 py-3 text-right">Actions</th>
                 </tr>
@@ -368,6 +384,14 @@ function ProspectusContent({
 
                     <td className="px-5 py-4 text-gray-700">
                       {course.units}
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-700">
+                      {course.subjectType ?? 'Lecture'}
+                    </td>
+
+                    <td className="px-5 py-4 text-gray-700">
+                      {Math.round(course.units * 1.67)} hrs
                     </td>
 
                     <td className="min-w-36 px-5 py-4 text-gray-600">
@@ -399,7 +423,6 @@ function ProspectusContent({
         )}
       </div>
 
-      {/* Add / Edit Course Modal */}
       {showForm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-4">
           <div className="my-auto w-full max-w-2xl rounded-xl bg-white p-6 shadow-xl">
@@ -521,6 +544,67 @@ function ProspectusContent({
                     className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   />
                 </label>
+
+                <label className="space-y-1 text-sm font-medium text-gray-700">
+                  Subject Type
+                  <select
+                    value={form.subjectType}
+                    onChange={(event) =>
+                      setForm({
+                        ...form,
+                        subjectType: event.target.value as NonNullable<ProspectusCourse['subjectType']>,
+                      })
+                    }
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
+                  >
+                    <option value="Lecture">Lecture</option>
+                    <option value="Laboratory">Laboratory</option>
+                    <option value="Lecture + Laboratory">Lecture + Laboratory</option>
+                  </select>
+                </label>
+
+                {form.subjectType === 'Lecture + Laboratory' && (
+                  <>
+                    <label className="space-y-1 text-sm font-medium text-gray-700">
+                      Lecture Hours / Week
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={form.lectureHours}
+                        onChange={(event) =>
+                          setForm({
+                            ...form,
+                            lectureHours: Number(event.target.value),
+                          })
+                        }
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+
+                    <label className="space-y-1 text-sm font-medium text-gray-700">
+                      Laboratory Hours / Week
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        value={form.laboratoryHours}
+                        onChange={(event) =>
+                          setForm({
+                            ...form,
+                            laboratoryHours: Number(event.target.value),
+                          })
+                        }
+                        className="w-full rounded-lg border border-gray-300 px-3 py-2"
+                      />
+                    </label>
+
+                    <p className="sm:col-span-2 text-xs text-gray-500">
+                      Total weekly hours: {Math.round(form.units * 1.67)}.
+                      Lecture and laboratory hours must add up to this total.
+                    </p>
+                  </>
+                )}
 
                 <label className="space-y-1 text-sm font-medium text-gray-700 sm:col-span-2">
                   Prerequisites

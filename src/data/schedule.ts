@@ -1,22 +1,29 @@
-import {
-  seedFaculty,
-  type Department,
-  type FacultyMember,
-} from './facultyDirectory'
 
+import { seedFaculty, type Department, type FacultyMember } from './facultyDirectory'
 import { seedRooms } from './rooms'
 import { seedSections, type ClassSection } from './sections'
+import { formatTime, toMinutes, type Day } from './studentSchedule'
 import {
-  formatTime,
-  toMinutes,
-  type Day,
-} from './studentSchedule'
+  getProspectusCourses,
+  type ProspectusCourse,
+  type ProspectusSemester,
+} from './prospectus'
+
+export type MeetingType = 'Lecture' | 'Laboratory'
+export type ProspectusSubjectType =
+  | 'Lecture'
+  | 'Laboratory'
+  | 'Lecture + Laboratory'
 
 export interface SchedEntry {
   id: string
   sectionId: string
+  courseId: string
   code: string
   title: string
+  units: number
+  meetingType: MeetingType
+  semester: ProspectusSemester
   facultyId: string
   roomId: string
   day: Day
@@ -26,51 +33,37 @@ export interface SchedEntry {
 
 export const DAY_LIST: Day[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
 
-export const START_TIMES = [
-  '08:00',
-  '09:00',
-  '10:00',
-  '11:00',
-  '12:00',
-  '13:00',
-  '14:00',
-  '15:00',
-  '16:00',
-]
+export const START_TIMES = Array.from({ length: 25 }, (_, i) => {
+  const total = 7 * 60 + i * 30
+
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(
+    total % 60,
+  ).padStart(2, '0')}`
+}).filter((time) => {
+  const [hour, minute] = time.split(':').map(Number)
+
+  return hour < 19 || (hour === 19 && minute === 0)
+})
 
 export const MIN_BREAK = 60
 export const MAX_PREPS_PER_DAY = 4
 export const MAX_LOAD_HOURS = 24
 export const MIN_LOAD_HOURS = 6
+export const HOURS_PER_UNIT = 1.67
 
-const sectionMap = new Map(
-  seedSections.map((s) => [s.id, s]),
-)
+export const weeklyHours = (units: number) =>
+  Math.round(units * HOURS_PER_UNIT)
 
-const facultyMap = new Map(
-  seedFaculty.map((f) => [f.id, f]),
-)
+const sectionMap = new Map(seedSections.map((s) => [s.id, s]))
+const facultyMap = new Map(seedFaculty.map((f) => [f.id, f]))
+const roomMap = new Map(seedRooms.map((r) => [r.id, r]))
 
-const roomMap = new Map(
-  seedRooms.map((r) => [r.id, r]),
-)
+export const sectionById = (id: string) => sectionMap.get(id)
+export const sectionName = (id: string) => sectionMap.get(id)?.section ?? id
+export const facultyName = (id: string) => facultyMap.get(id)?.name ?? id
+export const roomName = (id: string) => roomMap.get(id)?.name ?? id
 
-export const sectionById = (id: string) =>
-  sectionMap.get(id)
-
-export const sectionName = (id: string) =>
-  sectionMap.get(id)?.section ?? id
-
-export const facultyName = (id: string) =>
-  facultyMap.get(id)?.name ?? id
-
-export const roomName = (id: string) =>
-  roomMap.get(id)?.name ?? id
-
-// Only active non-chair faculty members can teach.
-export const teachingFaculty = (
-  dept: Department,
-): FacultyMember[] =>
+export const teachingFaculty = (dept: Department): FacultyMember[] =>
   seedFaculty.filter(
     (f) =>
       f.department === dept &&
@@ -87,11 +80,9 @@ export function addMinutes(time: string, minutes: number) {
 }
 
 function rotate<T>(list: T[], by: number): T[] {
-  const n = list.length
-
-  return n === 0
-    ? []
-    : list.map((_, i) => list[(i + by) % n])
+  return list.length
+    ? list.map((_, i) => list[(i + by) % list.length])
+    : []
 }
 
 type Slot = Pick<SchedEntry, 'day' | 'start' | 'end'>
@@ -101,58 +92,62 @@ const overlap = (a: Slot, b: Slot) =>
   toMinutes(a.start) < toMinutes(b.end) &&
   toMinutes(b.start) < toMinutes(a.end)
 
-// ---------------- CURRICULUM ----------------
+function coursesForSection(
+  section: ClassSection,
+  semester: ProspectusSemester,
+): ProspectusCourse[] {
+  const year = Number.parseInt(String(section.yearLevel), 10)
 
-const subjectTitles: Record<string, string[]> = {
-  BSIT: [
-    'Web Systems',
-    'Database Management',
-    'Networking',
-    'Systems Analysis',
-  ],
-  BSCS: [
-    'Algorithms',
-    'Software Engineering',
-    'Operating Systems',
-    'Data Structures',
-  ],
-  BSBA: [
-    'Principles of Management',
-    'Marketing',
-    'Business Law',
-    'Financial Accounting',
-  ],
-  BSHM: [
-    'Food Service',
-    'Culinary Arts',
-    'Tourism Management',
-    'Events Management',
-  ],
+  if (year < 1 || year > 4) return []
+
+  return getProspectusCourses().filter(
+    (course) =>
+      course.department === section.department &&
+      course.yearLevel === year &&
+      course.semester === semester,
+  )
 }
 
-const subjectPrefix: Record<string, string> = {
-  BSIT: 'IT',
-  BSCS: 'CS',
-  BSBA: 'BA',
-  BSHM: 'HM',
-}
+function durationsForCourse(
+  course: ProspectusCourse,
+): { meetingType: MeetingType; minutes: number }[] {
+  const total = weeklyHours(course.units)
+  const type = course.subjectType ?? 'Lecture'
 
-export function subjectsOf(section: ClassSection) {
-  const prog = section.section.trim().split(/\s+/)[0]
-  const year = parseInt(section.yearLevel, 10)
-  const prefix = subjectPrefix[prog]
+  if (type === 'Lecture') {
+    const first = total / 2
 
-  if (!prefix || !Number.isFinite(year) || year <= 0) {
+    return [
+      { meetingType: 'Lecture', minutes: first * 60 },
+      { meetingType: 'Lecture', minutes: (total - first) * 60 },
+    ]
+  }
+
+  if (type === 'Laboratory') {
+    const labHours = Math.min(3, Math.max(1, total - 1))
+
+    return [
+      { meetingType: 'Laboratory', minutes: labHours * 60 },
+      { meetingType: 'Lecture', minutes: (total - labHours) * 60 },
+    ]
+  }
+
+  const lecture = course.lectureHours ?? Math.ceil(total / 2)
+  const lab = course.laboratoryHours ?? total - lecture
+
+  if (
+    lecture <= 0 ||
+    lab <= 0 ||
+    lecture + lab !== total
+  ) {
     return []
   }
 
-  return (subjectTitles[prog] ?? []).map((title, i) => ({
-    code: `${prefix} ${year}0${i + 1}`,
-    title,
-  }))
+  return [
+    { meetingType: 'Lecture', minutes: lecture * 60 },
+    { meetingType: 'Laboratory', minutes: lab * 60 },
+  ]
 }
-
-// ---------------- GENERATOR ----------------
 
 function instructorFree(
   all: SchedEntry[],
@@ -161,76 +156,109 @@ function instructorFree(
   slot: Slot,
 ) {
   const sameDay = all.filter(
-    (e) => e.facultyId === facultyId && e.day === slot.day,
+    (entry) =>
+      entry.facultyId === facultyId &&
+      entry.day === slot.day,
   )
 
-  for (const o of sameDay) {
-    const before = toMinutes(slot.start) - toMinutes(o.end)
-    const after = toMinutes(o.start) - toMinutes(slot.end)
+  for (const other of sameDay) {
+    const before = toMinutes(slot.start) - toMinutes(other.end)
+    const after = toMinutes(other.start) - toMinutes(slot.end)
 
-    // Enforce the minimum one-hour interval.
-    if (before < MIN_BREAK && after < MIN_BREAK) {
-      return false
-    }
+    if (before < MIN_BREAK && after < MIN_BREAK) return false
   }
 
-  const preparations = new Set([
-    ...sameDay.map((e) => e.code),
+  return new Set([
+    ...sameDay.map((entry) => entry.code),
     code,
-  ])
-
-  return preparations.size <= MAX_PREPS_PER_DAY
+  ]).size <= MAX_PREPS_PER_DAY
 }
 
 export function generateSchedule(
   sections: ClassSection[],
   existing: SchedEntry[],
   idPrefix: string,
+  semester: ProspectusSemester = '1st Semester',
 ) {
-  const all: SchedEntry[] = [...existing]
+  const all = [...existing]
   const added: SchedEntry[] = []
   const unplaced: string[] = []
 
   sections.forEach((section, si) => {
     const teachers = teachingFaculty(section.department)
+    const courses = coursesForSection(section, semester)
 
-    const rooms = seedRooms.filter(
-      (r) =>
-        r.status === 'Available' &&
-        r.capacity >= section.students,
-    )
-
-    const subjects = subjectsOf(section)
-
-    if (subjects.length === 0) {
+    if (!courses.length) {
       unplaced.push(
-        `${sectionName(section.id)}: No curriculum subjects found.`,
+        `${sectionName(section.id)}: No Prospectus courses found for ${semester}.`,
       )
       return
     }
 
-    subjects.forEach((subject, idx) => {
-      for (let meeting = 0; meeting < 2; meeting++) {
+    if (!teachers.length) {
+      unplaced.push(
+        `${sectionName(section.id)}: No active teaching faculty available.`,
+      )
+      return
+    }
+
+    courses.forEach((course, ci) => {
+      const meetings = durationsForCourse(course)
+
+      if (
+        meetings.length !== 2 ||
+        meetings.some(
+          (meeting) =>
+            meeting.minutes <= 0 ||
+            meeting.minutes % 30 !== 0,
+        )
+      ) {
+        unplaced.push(
+          `${sectionName(section.id)} · ${course.courseCode}: Invalid meeting-hour configuration. Check Prospectus hours.`,
+        )
+        return
+      }
+
+      meetings.forEach((meeting, mi) => {
         let placed = false
 
         const days = rotate(
           DAY_LIST,
-          (si + idx * 2 + meeting * 2) % DAY_LIST.length,
+          (si + ci * 2 + mi * 2) % DAY_LIST.length,
         )
 
         const starts = rotate(
-          START_TIMES.slice(0, 8),
-          (si + idx) % 8,
+          START_TIMES.filter(
+            (time) =>
+              toMinutes(time) + meeting.minutes <= 19 * 60,
+          ),
+          (si + ci + mi) % START_TIMES.length,
         )
 
+        const rooms = seedRooms.filter(
+          (room) =>
+            room.status === 'Available' &&
+            room.department === section.department &&
+            room.type === meeting.meetingType &&
+            room.capacity >= section.students,
+        )
+
+        if (!rooms.length) {
+          unplaced.push(
+            `${sectionName(section.id)} · ${course.courseCode}: No available ${meeting.meetingType.toLowerCase()} room with sufficient capacity.`,
+          )
+          return
+        }
+
         search: for (const day of days) {
-          // Each subject must meet on separate days.
+          // Ensure the two weekly meetings for one subject
+          // are scheduled on separate days.
           if (
             all.some(
-              (e) =>
-                e.sectionId === section.id &&
-                e.code === subject.code &&
-                e.day === day,
+              (entry) =>
+                entry.sectionId === section.id &&
+                entry.courseId === course.id &&
+                entry.day === day,
             )
           ) {
             continue
@@ -240,15 +268,15 @@ export function generateSchedule(
             const slot: Slot = {
               day,
               start,
-              end: addMinutes(start, 60),
+              end: addMinutes(start, meeting.minutes),
             }
 
-            // Prevent section schedule overlaps.
+            // Prevent overlapping classes for the same section.
             if (
               all.some(
-                (e) =>
-                  e.sectionId === section.id &&
-                  overlap(e, slot),
+                (entry) =>
+                  entry.sectionId === section.id &&
+                  overlap(entry, slot),
               )
             ) {
               continue
@@ -256,29 +284,22 @@ export function generateSchedule(
 
             for (const teacher of rotate(
               teachers,
-              (si + idx) % Math.max(teachers.length, 1),
+              (si + ci) % teachers.length,
             )) {
-              if (
-                !instructorFree(
-                  all,
-                  teacher.id,
-                  subject.code,
-                  slot,
-                )
-              ) {
+              if (!instructorFree(all, teacher.id, course.courseCode, slot)) {
                 continue
               }
 
               for (const room of rotate(
                 rooms,
-                (si * 3 + idx) % Math.max(rooms.length, 1),
+                (si * 3 + ci) % rooms.length,
               )) {
                 // Prevent room double-booking.
                 if (
                   all.some(
-                    (e) =>
-                      e.roomId === room.id &&
-                      overlap(e, slot),
+                    (entry) =>
+                      entry.roomId === room.id &&
+                      overlap(entry, slot),
                   )
                 ) {
                   continue
@@ -287,8 +308,12 @@ export function generateSchedule(
                 const entry: SchedEntry = {
                   id: `${idPrefix}-${added.length + 1}`,
                   sectionId: section.id,
-                  code: subject.code,
-                  title: subject.title,
+                  courseId: course.id,
+                  code: course.courseCode,
+                  title: course.courseTitle,
+                  units: course.units,
+                  meetingType: meeting.meetingType,
+                  semester,
                   facultyId: teacher.id,
                   roomId: room.id,
                   ...slot,
@@ -306,32 +331,27 @@ export function generateSchedule(
 
         if (!placed) {
           unplaced.push(
-            `${sectionName(section.id)} · ${subject.code} ${subject.title} (meeting ${meeting + 1})`,
+            `${sectionName(section.id)} · ${course.courseCode} ${course.courseTitle} (${meeting.meetingType}, meeting ${mi + 1})`,
           )
         }
-      }
+      })
     })
   })
 
   return { entries: added, unplaced }
 }
 
-// ---------------- INITIAL SCHEDULE ----------------
-
 function seedAll(): SchedEntry[] {
   let all: SchedEntry[] = []
 
-  const departments: Department[] = [
-    'DIT',
-    'DABM',
-    'DHM',
-  ]
+  const departments: Department[] = ['DIT', 'DABM', 'DHM']
 
-  for (const dept of departments) {
+  for (const department of departments) {
     const result = generateSchedule(
-      seedSections.filter((s) => s.department === dept),
+      seedSections.filter((s) => s.department === department),
       all,
-      `e${dept}`,
+      `e${department}`,
+      '1st Semester',
     )
 
     all = [...all, ...result.entries]
@@ -383,7 +403,6 @@ export function detectConflicts(
   const byStart = (a: SchedEntry, b: SchedEntry) =>
     toMinutes(a.start) - toMinutes(b.start)
 
-  // Overlaps on the same day.
   for (const day of DAY_LIST) {
     const list = entries
       .filter((e) => e.day === day)

@@ -7,6 +7,7 @@ import App from './App'
 import { AuthProvider } from './context/AuthContext'
 import { FtlProvider } from './context/FtlContext'
 import { NotificationsProvider } from './context/NotificationsContext'
+import { ScheduleProvider } from './context/scheduleContext'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
@@ -14,7 +15,9 @@ createRoot(document.getElementById('root')!).render(
       <AuthProvider>
         <NotificationsProvider>
           <FtlProvider>
-            <App />
+            <ScheduleProvider>
+                <App />
+            </ScheduleProvider>
           </FtlProvider>
         </NotificationsProvider>
       </AuthProvider>

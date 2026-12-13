@@ -8,6 +8,7 @@ import {
 } from 'react'
 
 import type { Department } from '../data/facultyDirectory'
+import type { ProspectusSemester } from '../data/prospectus'
 
 import {
   generateSchedule,
@@ -42,20 +43,31 @@ interface ScheduleCtx {
     published: number
   }
 
-  changes: (department: Department) => number
+  changes: (
+    department: Department,
+    semester?: ProspectusSemester,
+  ) => number
 
   update: (id: string, patch: EntryPatch) => void
-
   updateMany: (ids: string[], patch: EntryPatch) => void
 
-  generate: (department: Department) => {
+  generate: (
+    department: Department,
+    semester?: ProspectusSemester,
+  ) => {
     placed: number
     unplaced: string[]
   }
 
-  publish: (department: Department) => void
+  publish: (
+    department: Department,
+    semester?: ProspectusSemester,
+  ) => void
 
-  discard: (department: Department) => void
+  discard: (
+    department: Department,
+    semester?: ProspectusSemester,
+  ) => void
 }
 
 const ScheduleContext = createContext<ScheduleCtx | null>(null)
@@ -63,63 +75,58 @@ const ScheduleContext = createContext<ScheduleCtx | null>(null)
 const departmentOf = (entry: SchedEntry) =>
   sectionById(entry.sectionId)?.department
 
-// ---------------- INITIAL PUBLISHED SCHEDULE ----------------
+const selectedSemester = (
+  semester?: ProspectusSemester,
+): ProspectusSemester => semester ?? '1st Semester'
 
-const dropped = new Set<string>()
-
-for (const [department, n] of [
-  ['DIT', 3],
-  ['DABM', 2],
-  ['DHM', 2],
-] as [Department, number][]) {
-  seedSchedule
-    .filter((entry) => departmentOf(entry) === department)
-    .slice(-n)
-    .forEach((entry) => dropped.add(entry.id))
+function isInScope(
+  entry: SchedEntry,
+  department: Department,
+  semester?: ProspectusSemester,
+) {
+  return (
+    departmentOf(entry) === department &&
+    entry.semester === selectedSemester(semester)
+  )
 }
-
-const initialPublished = seedSchedule.filter(
-  (entry) => !dropped.has(entry.id),
-)
-
-// ---------------- CHANGE TRACKING ----------------
 
 function countChanges(
   draft: SchedEntry[],
   published: SchedEntry[],
   department: Department,
+  semester?: ProspectusSemester,
 ) {
-  const pub = new Map(
-    published
-      .filter((entry) => departmentOf(entry) === department)
-      .map((entry) => [entry.id, entry]),
+  const publishedEntries = published.filter((entry) =>
+    isInScope(entry, department, semester),
   )
 
-  const mine = draft.filter(
-    (entry) => departmentOf(entry) === department,
+  const draftEntries = draft.filter((entry) =>
+    isInScope(entry, department, semester),
   )
 
-  const changed = mine.filter((entry) => {
-    const publishedEntry = pub.get(entry.id)
+  const publishedById = new Map(
+    publishedEntries.map((entry) => [entry.id, entry]),
+  )
+
+  const changedOrAdded = draftEntries.filter((entry) => {
+    const original = publishedById.get(entry.id)
 
     return (
-      !publishedEntry ||
-      JSON.stringify(publishedEntry) !== JSON.stringify(entry)
+      !original ||
+      JSON.stringify(original) !== JSON.stringify(entry)
     )
   }).length
 
-  const mineIds = new Set(
-    mine.map((entry) => entry.id),
+  const draftIds = new Set(
+    draftEntries.map((entry) => entry.id),
   )
 
-  const removed = [...pub.keys()].filter(
-    (id) => !mineIds.has(id),
+  const removed = publishedEntries.filter(
+    (entry) => !draftIds.has(entry.id),
   ).length
 
-  return changed + removed
+  return changedOrAdded + removed
 }
-
-// ---------------- SCHEDULE PROVIDER ----------------
 
 export function ScheduleProvider({
   children,
@@ -127,48 +134,39 @@ export function ScheduleProvider({
   children: ReactNode
 }) {
   const [draft, setDraft] = useState<SchedEntry[]>(seedSchedule)
-
-  const [published, setPublished] = useState<SchedEntry[]>(
-    initialPublished,
-  )
+  const [published, setPublished] = useState<SchedEntry[]>(seedSchedule)
 
   const [versions, setVersions] = useState<Versions>({
-    DIT: { draft: 3, published: 2 },
-    DABM: { draft: 3, published: 2 },
-    DHM: { draft: 3, published: 2 },
+    DIT: { draft: 1, published: 1 },
+    DABM: { draft: 1, published: 1 },
+    DHM: { draft: 1, published: 1 },
   })
 
   const value = useMemo<ScheduleCtx>(() => {
-    const sectionIds = (department: Department) =>
-      new Set(
-        seedSections
-          .filter((section) => section.department === department)
-          .map((section) => section.id),
-      )
-
     return {
       draft,
       published,
 
       version: (department) => versions[department],
 
-      changes: (department) =>
-        countChanges(draft, published, department),
+      changes: (department, semester) =>
+        countChanges(draft, published, department, semester),
 
-      update: (id, patch) =>
-        setDraft((prev) =>
-          prev.map((entry) =>
+      update: (id, patch) => {
+        setDraft((previous) =>
+          previous.map((entry) =>
             entry.id === id
               ? { ...entry, ...patch }
               : entry,
           ),
-        ),
+        )
+      },
 
       updateMany: (ids, patch) => {
         const selectedIds = new Set(ids)
 
-        setDraft((prev) =>
-          prev.map((entry) =>
+        setDraft((previous) =>
+          previous.map((entry) =>
             selectedIds.has(entry.id)
               ? { ...entry, ...patch }
               : entry,
@@ -176,22 +174,42 @@ export function ScheduleProvider({
         )
       },
 
-      generate: (department) => {
-        const ids = sectionIds(department)
+      generate: (department, semester) => {
+        const targetSemester = selectedSemester(semester)
 
-        const kept = draft.filter(
-          (entry) => !ids.has(entry.sectionId),
+        const departmentSectionIds = new Set(
+          seedSections
+            .filter((section) => section.department === department)
+            .map((section) => section.id),
+        )
+
+        // Keep every other department and semester unchanged.
+        const keptEntries = draft.filter(
+          (entry) =>
+            !(
+              departmentSectionIds.has(entry.sectionId) &&
+              entry.semester === targetSemester
+            ),
         )
 
         const result = generateSchedule(
           seedSections.filter(
             (section) => section.department === department,
           ),
-          kept,
-          `g${Date.now().toString(36)}`,
+          keptEntries,
+          `generated-${department}-${targetSemester.replace(/\s/g, '-')}-${Date.now().toString(36)}`,
+          targetSemester,
         )
 
-        setDraft([...kept, ...result.entries])
+        setDraft([...keptEntries, ...result.entries])
+
+        setVersions((previous) => ({
+          ...previous,
+          [department]: {
+            ...previous[department],
+            draft: previous[department].draft + 1,
+          },
+        }))
 
         return {
           placed: result.entries.length,
@@ -199,38 +217,52 @@ export function ScheduleProvider({
         }
       },
 
-      publish: (department) => {
-        const ids = sectionIds(department)
+      publish: (department, semester) => {
+        const targetSemester = selectedSemester(semester)
 
-        setPublished((prev) => [
-          ...prev.filter(
-            (entry) => !ids.has(entry.sectionId),
-          ),
-          ...draft.filter(
-            (entry) => ids.has(entry.sectionId),
-          ),
-        ])
+        setPublished((previous) => {
+          const keptEntries = previous.filter(
+            (entry) => !isInScope(entry, department, targetSemester),
+          )
 
-        setVersions((prev) => ({
-          ...prev,
+          const entriesToPublish = draft.filter(
+            (entry) => isInScope(entry, department, targetSemester),
+          )
+
+          return [...keptEntries, ...entriesToPublish]
+        })
+
+        setVersions((previous) => ({
+          ...previous,
           [department]: {
-            published: prev[department].draft,
-            draft: prev[department].draft + 1,
+            draft: previous[department].draft,
+            published: previous[department].draft,
           },
         }))
       },
 
-      discard: (department) => {
-        const ids = sectionIds(department)
+      discard: (department, semester) => {
+        const targetSemester = selectedSemester(semester)
 
-        setDraft((prev) => [
-          ...prev.filter(
-            (entry) => !ids.has(entry.sectionId),
-          ),
-          ...published.filter(
-            (entry) => ids.has(entry.sectionId),
-          ),
-        ])
+        setDraft((previous) => {
+          const keptEntries = previous.filter(
+            (entry) => !isInScope(entry, department, targetSemester),
+          )
+
+          const restoredEntries = published.filter(
+            (entry) => isInScope(entry, department, targetSemester),
+          )
+
+          return [...keptEntries, ...restoredEntries]
+        })
+
+        setVersions((previous) => ({
+          ...previous,
+          [department]: {
+            ...previous[department],
+            draft: previous[department].published,
+          },
+        }))
       },
     }
   }, [draft, published, versions])
@@ -244,13 +276,13 @@ export function ScheduleProvider({
 
 // eslint-disable-next-line react-refresh/only-export-components
 export function useSchedule() {
-  const ctx = useContext(ScheduleContext)
+  const context = useContext(ScheduleContext)
 
-  if (!ctx) {
+  if (!context) {
     throw new Error(
       'useSchedule must be used inside ScheduleProvider',
     )
   }
 
-  return ctx
+  return context
 }

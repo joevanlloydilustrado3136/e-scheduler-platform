@@ -5,6 +5,11 @@ export type ProspectusSemester =
   | '2nd Semester'
   | 'Summer'
 
+export type ProspectusSubjectType =
+  | 'Lecture'
+  | 'Laboratory'
+  | 'Lecture + Laboratory'
+
 export interface ProspectusCourse {
   id: string
   department: ProspectusDepartment
@@ -13,6 +18,9 @@ export interface ProspectusCourse {
   courseCode: string
   courseTitle: string
   units: number
+  subjectType?: ProspectusSubjectType
+  lectureHours?: number
+  laboratoryHours?: number
   prerequisites: string
 }
 
@@ -25,12 +33,9 @@ export const departmentLabels: Record<ProspectusDepartment, string> = {
 export const PROSPECTUS_STORAGE_KEY = 'cbit-e-scheduler-prospectus'
 const UPDATED_EVENT = 'cbit-e-scheduler-prospectus-updated'
 
-// Keep this empty until the approved curriculum records are entered.
-// Demonstration curriculum records based on the faculty specializations in
-// src/data/facultyDirectory.ts. These are sample records, not an official
-// university-approved prospectus. Replace them with the approved curriculum.
+// Demonstration curriculum records. Replace these with approved curriculum data.
 export const seedProspectusCourses: ProspectusCourse[] = [
-  // DIT — Web Development / Information Systems
+  // DIT
   { id: 'dit-y1-s1-cc101', department: 'DIT', yearLevel: 1, semester: '1st Semester', courseCode: 'CC 101', courseTitle: 'Introduction to Computing', units: 3, prerequisites: '' },
   { id: 'dit-y1-s1-prog101', department: 'DIT', yearLevel: 1, semester: '1st Semester', courseCode: 'IT 101', courseTitle: 'Fundamentals of Programming', units: 3, prerequisites: '' },
   { id: 'dit-y1-s2-prog102', department: 'DIT', yearLevel: 1, semester: '2nd Semester', courseCode: 'IT 102', courseTitle: 'Object-Oriented Programming', units: 3, prerequisites: 'IT 101' },
@@ -48,7 +53,7 @@ export const seedProspectusCourses: ProspectusCourse[] = [
   { id: 'dit-y3-s1-pathfit3', department: 'DIT', yearLevel: 3, semester: '1st Semester', courseCode: 'PATHFIT 3', courseTitle: 'Physical Activity and Fitness 3', units: 2, prerequisites: 'PATHFIT 2' },
   { id: 'dit-y3-s2-cs301', department: 'DIT', yearLevel: 3, semester: '2nd Semester', courseCode: 'CS 301', courseTitle: 'Software Engineering', units: 3, prerequisites: 'CS 204' },
 
-  // DABM — Business, Marketing, Finance and Human Resource Management
+  // DABM
   { id: 'dabm-y1-s1-bm101', department: 'DABM', yearLevel: 1, semester: '1st Semester', courseCode: 'BM 101', courseTitle: 'Introduction to Business Management', units: 3, prerequisites: '' },
   { id: 'dabm-y1-s2-mkt102', department: 'DABM', yearLevel: 1, semester: '2nd Semester', courseCode: 'MKT 102', courseTitle: 'Principles of Marketing', units: 3, prerequisites: 'BM 101' },
   { id: 'dabm-y2-s1-fin201', department: 'DABM', yearLevel: 2, semester: '1st Semester', courseCode: 'FIN 201', courseTitle: 'Financial Management', units: 3, prerequisites: 'BM 101' },
@@ -57,13 +62,13 @@ export const seedProspectusCourses: ProspectusCourse[] = [
   { id: 'dabm-y3-s2-fin302', department: 'DABM', yearLevel: 3, semester: '2nd Semester', courseCode: 'FIN 302', courseTitle: 'Corporate Finance', units: 3, prerequisites: 'FIN 201' },
   { id: 'dabm-y4-s1-bm401', department: 'DABM', yearLevel: 4, semester: '1st Semester', courseCode: 'BM 401', courseTitle: 'Strategic Business Management', units: 3, prerequisites: 'BM 101' },
 
-  // DHM — Hospitality Operations, Tourism, Food and Beverage, Culinary Arts
+  // DHM
   { id: 'dhm-y1-s1-hm101', department: 'DHM', yearLevel: 1, semester: '1st Semester', courseCode: 'HM 101', courseTitle: 'Introduction to Hospitality Management', units: 3, prerequisites: '' },
   { id: 'dhm-y1-s2-fbs102', department: 'DHM', yearLevel: 1, semester: '2nd Semester', courseCode: 'FBS 102', courseTitle: 'Fundamentals of Food and Beverage Services', units: 3, prerequisites: 'HM 101' },
   { id: 'dhm-y2-s1-hm201', department: 'DHM', yearLevel: 2, semester: '1st Semester', courseCode: 'HM 201', courseTitle: 'Hospitality Operations', units: 3, prerequisites: 'HM 101' },
   { id: 'dhm-y2-s2-ca202', department: 'DHM', yearLevel: 2, semester: '2nd Semester', courseCode: 'CA 202', courseTitle: 'Fundamentals of Culinary Arts', units: 3, prerequisites: 'HM 101' },
   { id: 'dhm-y3-s1-tm301', department: 'DHM', yearLevel: 3, semester: '1st Semester', courseCode: 'TM 301', courseTitle: 'Tourism Management', units: 3, prerequisites: 'HM 201' },
-  { id: 'dhm-y3-s2-fbs302', department: 'DHM', yearLevel: 3, semester: '2nd Semester', courseCode: 'FBS 302', courseTitle: 'Food and Beverage Operations', units: 3, prerequisites: 'FBS 102' },
+  { id: 'dhm-y3-s2-fbs302', department: 'DHM', yearLevel: 3, semester: '2nd Semester', courseCode: 'FBS 302', units: 3, courseTitle: 'Food and Beverage Operations', prerequisites: 'FBS 102' },
   { id: 'dhm-y4-s1-hm401', department: 'DHM', yearLevel: 4, semester: '1st Semester', courseCode: 'HM 401', courseTitle: 'Hospitality Strategic Management', units: 3, prerequisites: 'HM 201' },
 ]
 
