@@ -1,5 +1,5 @@
 
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
   Card,
@@ -15,6 +15,7 @@ import {
   type RoomStatus,
 } from '../../data/rooms'
 import { teachEntries } from '../../data/facultySchedule'
+import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 
 const field =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100'
@@ -34,6 +35,21 @@ export default function Rooms() {
   const department = (user?.department ?? 'DIT') as Room['department']
 
   const [rooms, setRooms] = useState(seedRooms)
+  const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
+    () => getCoursesByDepartment(department as ProspectusDepartment),
+  )
+
+  useEffect(() => {
+    const refresh = () => setProspectusCourses(
+      getCoursesByDepartment(department as ProspectusDepartment),
+    )
+    const unsubscribe = subscribeToProspectusUpdates(refresh)
+    return unsubscribe
+  }, [department])
+
+  const courseByCode = new Map(
+    prospectusCourses.map((course) => [course.courseCode.toLowerCase(), course]),
+  )
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
@@ -59,6 +75,11 @@ export default function Rooms() {
           days.indexOf(a.day) - days.indexOf(b.day) ||
           a.start.localeCompare(b.start),
       )
+      .map((entry) => ({
+        ...entry,
+        title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.code,
+    courseId: courseByCode.get(entry.code.toLowerCase())?.id,
+      }))
   : []
 
   const addRoom = (event: FormEvent) => {

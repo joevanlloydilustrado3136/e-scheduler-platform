@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
   DAYS,
@@ -6,18 +6,15 @@ import {
   SECTION,
   WEEK_LABEL,
   classStatus,
-  entries,
+  entries as scheduleEntries,
   formatTime,
-  nextClassToday,
   roomLabel,
-  subjects,
-  todaysClasses,
   toMinutes,
-  totalUnits,
   type ClassEntry,
   type Day,
 } from '../../data/studentSchedule'
 import { downloadCsv } from '../../lib/exportCsv'
+import { getCoursesByCurriculum, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 
 const HOUR_START = 8
 const HOUR_END = 16
@@ -44,14 +41,41 @@ const select =
 
 export default function MySchedule() {
   const { user } = useAuth()
+  const department = (user?.department ?? 'DIT') as ProspectusDepartment
+  const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
+    () => getCoursesByCurriculum(department, 3, '1st Semester'),
+  )
   const [dayFilter, setDayFilter] = useState<'all' | Day>('all')
   const [subjectFilter, setSubjectFilter] = useState('all')
   const [roomFilter, setRoomFilter] = useState('all')
   const [selected, setSelected] = useState<ClassEntry | null>(null)
 
-  const rooms = useMemo(() => [...new Set(entries.map(roomLabel))], [])
-  const next = nextClassToday()
-  const today = todaysClasses()
+  useEffect(() => {
+    const refresh = () => setProspectusCourses(
+      getCoursesByCurriculum(department, 3, '1st Semester'),
+    )
+    const unsubscribe = subscribeToProspectusUpdates(refresh)
+    return unsubscribe
+  }, [department])
+
+  const subjects = prospectusCourses.map((course) => ({
+    code: course.courseCode,
+    title: course.courseTitle,
+    units: course.units,
+  }))
+  const totalUnits = subjects.reduce((sum, course) => sum + course.units, 0)
+  const courseByCode = new Map(subjects.map((course) => [course.code.toLowerCase(), course]))
+  const entries: ClassEntry[] = scheduleEntries.map((entry) => ({
+    ...entry,
+    title: courseByCode.get(entry.code.toLowerCase())?.title ?? entry.code,
+    courseId: prospectusCourses.find((course) => course.courseCode.toLowerCase() === entry.code.toLowerCase())?.id,
+  }))
+
+  const rooms = useMemo(() => [...new Set(scheduleEntries.map(roomLabel))], [])
+  const today = entries
+    .filter((entry) => entry.day === DEMO.day)
+    .sort((a, b) => toMinutes(a.start) - toMinutes(b.start))
+  const next = today.find((entry) => toMinutes(entry.start) > DEMO.minutes)
   const firstName = user?.name.split(' ')[0] ?? ''
 
   const visibleDays = dayFilter === 'all' ? DAYS : DAYS.filter((d) => d.key === dayFilter)

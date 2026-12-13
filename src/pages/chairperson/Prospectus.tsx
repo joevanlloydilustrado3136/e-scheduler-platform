@@ -11,11 +11,7 @@ import {
   type ProspectusSemester,
 } from '../../data/prospectus'
 
-const validDepartments: ProspectusDepartment[] = [
-  'DIT',
-  'DABM',
-  'DHM',
-]
+const validDepartments: ProspectusDepartment[] = ['DIT', 'DABM', 'DHM']
 
 const semesters: ProspectusSemester[] = [
   '1st Semester',
@@ -32,9 +28,7 @@ const initialForm = {
   prerequisites: '',
 }
 
-const field =
-  'w-full rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-100'
-
+// Authentication wrapper: no conditional hooks.
 export default function Prospectus() {
   const { user } = useAuth()
 
@@ -63,6 +57,8 @@ export default function Prospectus() {
   )
 }
 
+// All stateful hooks are inside this component.
+// It only renders after a valid department is available.
 function ProspectusContent({
   department,
 }: {
@@ -72,6 +68,17 @@ function ProspectusContent({
     () => getProspectusCourses(),
   )
 
+  useEffect(() => {
+    return subscribeToProspectusUpdates(() => {
+      setCourses(getProspectusCourses())
+    })
+  }, [])
+
+  const updateCourses = (updated: ProspectusCourse[]) => {
+    saveProspectusCourses(updated)
+    setCourses(updated)
+  }
+
   const [yearFilter, setYearFilter] = useState('All')
   const [semesterFilter, setSemesterFilter] = useState('All')
   const [search, setSearch] = useState('')
@@ -79,27 +86,11 @@ function ProspectusContent({
   const [showForm, setShowForm] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [form, setForm] = useState(initialForm)
-  const [errors, setErrors] = useState<string[]>([])
-
-  // Listen for prospectus changes from other components or tabs.
-  useEffect(() => {
-    const unsubscribe = subscribeToProspectusUpdates(() => {
-      setCourses(getProspectusCourses())
-    })
-
-    return unsubscribe
-  }, [])
-
-  const departmentCourses = useMemo(
-    () =>
-      courses.filter(
-        (course) => course.department === department,
-      ),
-    [courses, department],
-  )
 
   const filteredCourses = useMemo(() => {
-    return departmentCourses.filter((course) => {
+    return courses.filter((course) => {
+      const matchesDepartment = course.department === department
+
       const matchesYear =
         yearFilter === 'All' ||
         course.yearLevel === Number(yearFilter)
@@ -109,47 +100,26 @@ function ProspectusContent({
         course.semester === semesterFilter
 
       const matchesSearch =
-        course.courseCode
-          .toLowerCase()
-          .includes(search.toLowerCase()) ||
-        course.courseTitle
-          .toLowerCase()
-          .includes(search.toLowerCase())
+        course.courseCode.toLowerCase().includes(search.toLowerCase()) ||
+        course.courseTitle.toLowerCase().includes(search.toLowerCase())
 
       return (
+        matchesDepartment &&
         matchesYear &&
         matchesSemester &&
         matchesSearch
       )
     })
-  }, [
-    departmentCourses,
-    yearFilter,
-    semesterFilter,
-    search,
-  ])
+  }, [courses, department, yearFilter, semesterFilter, search])
 
   const totalUnits = filteredCourses.reduce(
     (total, course) => total + course.units,
     0,
   )
 
-  const updateCourses = (updated: ProspectusCourse[]) => {
-    saveProspectusCourses(updated)
-    setCourses(updated)
-  }
-
-  const closeForm = () => {
-    setShowForm(false)
-    setEditingId(null)
-    setForm(initialForm)
-    setErrors([])
-  }
-
   const openAddForm = () => {
     setEditingId(null)
     setForm(initialForm)
-    setErrors([])
     setShowForm(true)
   }
 
@@ -157,7 +127,6 @@ function ProspectusContent({
     if (course.department !== department) return
 
     setEditingId(course.id)
-
     setForm({
       yearLevel: course.yearLevel,
       semester: course.semester,
@@ -166,118 +135,66 @@ function ProspectusContent({
       units: course.units,
       prerequisites: course.prerequisites,
     })
-
-    setErrors([])
     setShowForm(true)
   }
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
-    const validationErrors: string[] = []
+    if (!form.courseCode.trim() || !form.courseTitle.trim()) return
+    if (!Number.isFinite(form.units) || form.units < 1 || form.units > 10) return
 
-    if (!form.courseCode.trim()) {
-      validationErrors.push('Course code is required.')
-    }
-
-    if (!form.courseTitle.trim()) {
-      validationErrors.push('Course title is required.')
-    }
-
-    if (
-      !Number.isInteger(form.units) ||
-      form.units < 1 ||
-      form.units > 10
-    ) {
-      validationErrors.push(
-        'Units must be a whole number between 1 and 10.',
-      )
-    }
-
-    if (validationErrors.length > 0) {
-      setErrors(validationErrors)
-      return
-    }
-
-    const duplicate = departmentCourses.some(
+    const duplicateCode = courses.some(
       (course) =>
+        course.department === department &&
         course.id !== editingId &&
-        course.courseCode.toLowerCase() ===
-          form.courseCode.trim().toLowerCase(),
+        course.courseCode.trim().toLowerCase() === form.courseCode.trim().toLowerCase(),
     )
 
-    if (duplicate) {
-      setErrors([
-        'This course code already exists in your department.',
-      ])
+    if (duplicateCode) {
+      window.alert('This course code already exists in your department.')
       return
     }
 
-    const courseData = {
-      ...form,
-      courseCode: form.courseCode.trim(),
-      courseTitle: form.courseTitle.trim(),
-      prerequisites: form.prerequisites.trim(),
-      department,
-    }
-
-    let updatedCourses: ProspectusCourse[]
-
     if (editingId) {
-      updatedCourses = courses.map((course) =>
-        course.id === editingId &&
-        course.department === department
-          ? {
-              ...courseData,
-              id: editingId,
-            }
-          : course,
+      updateCourses(
+        courses.map((course) =>
+          course.id === editingId && course.department === department
+            ? { ...form, department, id: editingId }
+            : course,
+        ),
       )
     } else {
       const newCourse: ProspectusCourse = {
-        ...courseData,
-        id:
-          typeof crypto !== 'undefined' &&
-          'randomUUID' in crypto
-            ? crypto.randomUUID()
-            : `course-${Date.now()}`,
+        ...form,
+        department,
+        id: crypto.randomUUID(),
       }
 
-      updatedCourses = [...courses, newCourse]
+      updateCourses([...courses, newCourse])
     }
 
-    try {
-      updateCourses(updatedCourses)
-      closeForm()
-    } catch {
-      setErrors([
-        'Unable to save the course. Check your browser storage.',
-      ])
-    }
+    setShowForm(false)
+    setEditingId(null)
+    setForm(initialForm)
   }
 
   const handleDelete = (id: string) => {
-    const course = courses.find(
-      (item) => item.id === id,
-    )
+    const course = courses.find((item) => item.id === id)
 
     if (!course || course.department !== department) return
 
     const confirmed = window.confirm(
-      `Are you sure you want to delete ${course.courseCode} - ${course.courseTitle}?`,
+      'Are you sure you want to delete this course?',
     )
 
     if (!confirmed) return
 
-    try {
-      updateCourses(
-        courses.filter((item) => item.id !== id),
-      )
-    } catch {
-      window.alert(
-        'Unable to delete the course. Check your browser storage.',
-      )
-    }
+    updateCourses(
+      courses.filter(
+        (item) => item.id !== id || item.department !== department,
+      ),
+    )
   }
 
   return (
@@ -285,17 +202,11 @@ function ProspectusContent({
       {/* Page Header */}
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
-          <p className="text-xs font-bold tracking-wide text-blue-900">
-            CHAIRPERSON WORKSPACE
-          </p>
-
-          <h1 className="mt-1 text-2xl font-bold text-gray-900">
+          <h1 className="text-2xl font-bold text-gray-900">
             Prospectus Management
           </h1>
-
           <p className="mt-1 text-sm text-gray-500">
-            Manage your department's curriculum, courses, units,
-            and prerequisites.
+            Manage your department's curriculum, courses, units, and prerequisites.
           </p>
         </div>
 
@@ -311,37 +222,24 @@ function ProspectusContent({
       {/* Summary Cards */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
         <div className="rounded-xl border border-gray-200 bg-white p-5">
-          <p className="text-sm text-gray-500">
-            Total Courses
-          </p>
-
+          <p className="text-sm text-gray-500">Total Courses</p>
           <p className="mt-2 text-3xl font-bold text-gray-900">
-            {departmentCourses.length}
+            {filteredCourses.length}
           </p>
         </div>
 
         <div className="rounded-xl border border-gray-200 bg-white p-5">
-          <p className="text-sm text-gray-500">
-            Total Units
-          </p>
-
+          <p className="text-sm text-gray-500">Total Units</p>
           <p className="mt-2 text-3xl font-bold text-gray-900">
-            {departmentCourses.reduce(
-              (total, course) => total + course.units,
-              0,
-            )}
+            {totalUnits}
           </p>
         </div>
 
         <div className="rounded-xl border border-gray-200 bg-white p-5">
-          <p className="text-sm text-gray-500">
-            Department
-          </p>
-
+          <p className="text-sm text-gray-500">Department</p>
           <p className="mt-2 text-lg font-bold text-gray-900">
             {department}
           </p>
-
           <p className="mt-1 text-xs text-gray-500">
             {departmentLabels[department]}
           </p>
@@ -354,17 +252,13 @@ function ProspectusContent({
           <h2 className="font-semibold text-gray-900">
             Curriculum Filters
           </h2>
-
           <p className="text-sm text-gray-500">
             Showing curriculum for your assigned department only.
           </p>
         </div>
 
         <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-          <p className="text-xs text-gray-500">
-            Assigned Department
-          </p>
-
+          <p className="text-xs text-gray-500">Assigned Department</p>
           <p className="text-sm font-semibold text-gray-900">
             {departmentLabels[department]}
           </p>
@@ -375,19 +269,16 @@ function ProspectusContent({
             type="search"
             value={search}
             onChange={(event) => setSearch(event.target.value)}
-            placeholder="Search course code or title..."
-            className={field}
+            placeholder="Search course..."
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm outline-none focus:border-blue-500"
           />
 
           <select
             value={yearFilter}
-            onChange={(event) =>
-              setYearFilter(event.target.value)
-            }
-            className={field}
+            onChange={(event) => setYearFilter(event.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
           >
             <option value="All">All Year Levels</option>
-
             {[1, 2, 3, 4].map((year) => (
               <option key={year} value={year}>
                 Year {year}
@@ -397,13 +288,10 @@ function ProspectusContent({
 
           <select
             value={semesterFilter}
-            onChange={(event) =>
-              setSemesterFilter(event.target.value)
-            }
-            className={field}
+            onChange={(event) => setSemesterFilter(event.target.value)}
+            className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
           >
             <option value="All">All Semesters</option>
-
             {semesters.map((semester) => (
               <option key={semester} value={semester}>
                 {semester}
@@ -419,10 +307,8 @@ function ProspectusContent({
           <h2 className="font-semibold text-gray-900">
             Curriculum Courses
           </h2>
-
           <p className="mt-1 text-sm text-gray-500">
-            Showing {filteredCourses.length} of{' '}
-            {departmentCourses.length} courses.
+            {filteredCourses.length} course(s) found.
           </p>
         </div>
 
@@ -437,23 +323,20 @@ function ProspectusContent({
             </h3>
 
             <p className="mt-1 text-sm text-gray-500">
-              No curriculum records match your department or
-              selected filters.
+              No curriculum records are available for your department or match your filters.
             </p>
 
-            {departmentCourses.length === 0 && (
-              <button
-                type="button"
-                onClick={openAddForm}
-                className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-              >
-                Add First Course
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={openAddForm}
+              className="mt-4 rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700"
+            >
+              Add First Course
+            </button>
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead className="bg-gray-50 text-xs uppercase text-gray-500">
                 <tr>
                   <th className="px-5 py-3">Course Code</th>
@@ -467,10 +350,7 @@ function ProspectusContent({
 
               <tbody className="divide-y divide-gray-100">
                 {filteredCourses.map((course) => (
-                  <tr
-                    key={course.id}
-                    className="hover:bg-gray-50"
-                  >
+                  <tr key={course.id} className="hover:bg-gray-50">
                     <td className="whitespace-nowrap px-5 py-4 font-semibold text-gray-900">
                       {course.courseCode}
                     </td>
@@ -481,7 +361,6 @@ function ProspectusContent({
 
                     <td className="whitespace-nowrap px-5 py-4 text-gray-600">
                       Year {course.yearLevel}
-
                       <div className="text-xs text-gray-400">
                         {course.semester}
                       </div>
@@ -518,12 +397,6 @@ function ProspectusContent({
             </table>
           </div>
         )}
-
-        <div className="border-t border-gray-100 px-5 py-3">
-          <p className="text-xs text-gray-500">
-            {totalUnits} total units in the current filtered view.
-          </p>
-        </div>
       </div>
 
       {/* Add / Edit Course Modal */}
@@ -535,7 +408,6 @@ function ProspectusContent({
                 <h2 className="text-lg font-bold text-gray-900">
                   {editingId ? 'Edit Course' : 'Add New Course'}
                 </h2>
-
                 <p className="text-sm text-gray-500">
                   Add a course to your department's curriculum.
                 </p>
@@ -543,7 +415,7 @@ function ProspectusContent({
 
               <button
                 type="button"
-                onClick={closeForm}
+                onClick={() => setShowForm(false)}
                 className="text-2xl text-gray-400 hover:text-gray-700"
                 aria-label="Close form"
               >
@@ -553,46 +425,24 @@ function ProspectusContent({
 
             <form onSubmit={handleSubmit} className="space-y-4">
               <div className="mb-4 rounded-lg border border-gray-200 bg-gray-50 px-3 py-2">
-                <p className="text-xs text-gray-500">
-                  Assigned Department
-                </p>
-
+                <p className="text-xs text-gray-500">Assigned Department</p>
                 <p className="text-sm font-semibold text-gray-900">
                   {departmentLabels[department]}
                 </p>
               </div>
 
-              {errors.length > 0 && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-red-200 bg-red-50 p-3"
-                >
-                  {errors.map((error) => (
-                    <p
-                      key={error}
-                      className="text-sm text-red-700"
-                    >
-                      {error}
-                    </p>
-                  ))}
-                </div>
-              )}
-
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="space-y-1 text-sm font-medium text-gray-700">
                   Year Level
-
                   <select
                     value={form.yearLevel}
                     onChange={(event) =>
                       setForm({
                         ...form,
-                        yearLevel: Number(
-                          event.target.value,
-                        ) as 1 | 2 | 3 | 4,
+                        yearLevel: Number(event.target.value) as 1 | 2 | 3 | 4,
                       })
                     }
-                    className={field}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   >
                     {[1, 2, 3, 4].map((year) => (
                       <option key={year} value={year}>
@@ -604,7 +454,6 @@ function ProspectusContent({
 
                 <label className="space-y-1 text-sm font-medium text-gray-700">
                   Semester
-
                   <select
                     value={form.semester}
                     onChange={(event) =>
@@ -613,7 +462,7 @@ function ProspectusContent({
                         semester: event.target.value as ProspectusSemester,
                       })
                     }
-                    className={field}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   >
                     {semesters.map((semester) => (
                       <option key={semester} value={semester}>
@@ -625,7 +474,6 @@ function ProspectusContent({
 
                 <label className="space-y-1 text-sm font-medium text-gray-700">
                   Course Code
-
                   <input
                     required
                     value={form.courseCode}
@@ -636,13 +484,12 @@ function ProspectusContent({
                       })
                     }
                     placeholder="e.g. IT 101"
-                    className={field}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   />
                 </label>
 
                 <label className="space-y-1 text-sm font-medium text-gray-700">
                   Course Title
-
                   <input
                     required
                     value={form.courseTitle}
@@ -653,19 +500,17 @@ function ProspectusContent({
                       })
                     }
                     placeholder="Enter course title"
-                    className={field}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   />
                 </label>
 
                 <label className="space-y-1 text-sm font-medium text-gray-700">
                   Units
-
                   <input
                     required
                     type="number"
                     min="1"
                     max="10"
-                    step="1"
                     value={form.units}
                     onChange={(event) =>
                       setForm({
@@ -673,13 +518,12 @@ function ProspectusContent({
                         units: Number(event.target.value),
                       })
                     }
-                    className={field}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   />
                 </label>
 
                 <label className="space-y-1 text-sm font-medium text-gray-700 sm:col-span-2">
                   Prerequisites
-
                   <input
                     value={form.prerequisites}
                     onChange={(event) =>
@@ -689,7 +533,7 @@ function ProspectusContent({
                       })
                     }
                     placeholder="Enter prerequisite course codes, or leave blank"
-                    className={field}
+                    className="w-full rounded-lg border border-gray-300 px-3 py-2"
                   />
                 </label>
               </div>
@@ -697,7 +541,7 @@ function ProspectusContent({
               <div className="flex justify-end gap-3 border-t border-gray-100 pt-4">
                 <button
                   type="button"
-                  onClick={closeForm}
+                  onClick={() => setShowForm(false)}
                   className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
                 >
                   Cancel

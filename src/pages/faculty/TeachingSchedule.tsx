@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
+import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 import TeachingGrid from '../../components/TeachingGrid'
 import { MAX_PREPS, hoursOf, intervalSummary, prepsOn, teachEntries, ALL_DAYS, type TeachEntry } from '../../data/facultySchedule'
 import { formatTime } from '../../data/studentSchedule'
@@ -8,13 +10,32 @@ const select =
   'h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-800'
 
 export default function TeachingSchedule() {
+  const { user } = useAuth()
+  const department = (user?.department ?? 'DIT') as ProspectusDepartment
+  const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
+    () => getCoursesByDepartment(department),
+  )
   const [subject, setSubject] = useState('all')
   const [block, setBlock] = useState('all')
   const [selected, setSelected] = useState<TeachEntry | null>(null)
 
-  const subjects = [...new Set(teachEntries.map((e) => e.code))]
-  const blocks = [...new Set(teachEntries.map((e) => e.block))]
-  const shown = teachEntries.filter(
+  useEffect(() => {
+    const refresh = () => setProspectusCourses(getCoursesByDepartment(department))
+    const unsubscribe = subscribeToProspectusUpdates(refresh)
+    return unsubscribe
+  }, [department])
+
+  const subjects = prospectusCourses
+  const courseByCode = new Map(
+    prospectusCourses.map((course) => [course.courseCode.toLowerCase(), course]),
+  )
+  const scheduleEntries = teachEntries.map((entry) => ({
+    ...entry,
+    title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.code,
+    courseId: courseByCode.get(entry.code.toLowerCase())?.id,
+  }))
+  const blocks = [...new Set(scheduleEntries.map((e) => e.block))]
+  const shown = scheduleEntries.filter(
     (e) => (subject === 'all' || e.code === subject) && (block === 'all' || e.block === block),
   )
   const intervals = intervalSummary()
@@ -52,7 +73,7 @@ export default function TeachingSchedule() {
       <div className="mt-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {[
           ['Assignments', String(teachEntries.length)],
-          ['Subjects', String(subjects.length)],
+          ['Prospectus courses', String(subjects.length)],
           ['Teaching hours / week', String(hoursOf(teachEntries))],
           ['Intervals met', `${intervals.met} of ${intervals.total}`],
         ].map(([k, v]) => (
@@ -66,9 +87,9 @@ export default function TeachingSchedule() {
       <div className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 print:hidden">
         <span className="text-xs text-slate-500">Filter by</span>
         <select aria-label="Subject" value={subject} onChange={(e) => setSubject(e.target.value)} className={select}>
-          <option value="all">All subjects</option>
-          {subjects.map((s) => (
-            <option key={s} value={s}>{s}</option>
+          <option value="all">All prospectus subjects</option>
+          {subjects.map((course) => (
+            <option key={course.id} value={course.courseCode}>{course.courseCode} · {course.courseTitle}</option>
           ))}
         </select>
         <select aria-label="Block" value={block} onChange={(e) => setBlock(e.target.value)} className={select}>
@@ -81,6 +102,11 @@ export default function TeachingSchedule() {
           <button type="button" onClick={clear} className="text-xs font-bold text-blue-900 underline">
             Clear filters
           </button>
+        )}
+        {subjects.length === 0 && (
+          <span className="text-xs text-amber-700">
+            No courses have been added to the {department} Prospectus yet.
+          </span>
         )}
         <span className="ml-auto text-xs text-slate-500">
           Daily preparations: {ALL_DAYS.map((d) => `${d} ${prepsOn(d)}/${MAX_PREPS}`).join(' · ')}
