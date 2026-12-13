@@ -1,8 +1,31 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useAuth } from '../../context/AuthContext'
+import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 import { draftTuesday, gapText, gapsOf, hhmm, type TeachEntry } from '../../data/facultySchedule'
 import { formatTime, toMinutes } from '../../data/studentSchedule'
 
 export default function Unpublished() {
+  const { user } = useAuth()
+  const department = (user?.department ?? 'DIT') as ProspectusDepartment
+  const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
+    () => getCoursesByDepartment(department),
+  )
+
+  useEffect(() => {
+    const refresh = () => setProspectusCourses(getCoursesByDepartment(department))
+    const unsubscribe = subscribeToProspectusUpdates(refresh)
+    return unsubscribe
+  }, [department])
+
+  const courseByCode = new Map(
+    prospectusCourses.map((course) => [course.courseCode.toLowerCase(), course]),
+  )
+  const displayDraftTuesday = draftTuesday.map((entry) => ({
+    ...entry,
+    title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.code,
+    courseId: courseByCode.get(entry.code.toLowerCase())?.id,
+  }))
+
   const gaps = gapsOf(draftTuesday)
   const gapBefore = (e: TeachEntry) => gaps.find((g) => g.to.id === e.id)
   const bad = gaps.find((g) => !g.ok)
@@ -25,7 +48,7 @@ export default function Unpublished() {
   }
 
   const strip: { key: string; kind: 'class' | 'short' | 'req' | 'free'; top: string; sub: string }[] = []
-  draftTuesday.forEach((e, i) => {
+  displayDraftTuesday.forEach((e, i) => {
     if (i > 0) {
       const g = gaps[i - 1]
       const end = toMinutes(g.from.end)
@@ -97,7 +120,7 @@ export default function Unpublished() {
               </tr>
             </thead>
             <tbody>
-              {draftTuesday.map((e) => {
+              {displayDraftTuesday.map((e) => {
                 const g = gapBefore(e)
                 return (
                   <tr key={e.id} className="border-t border-slate-100 align-top">

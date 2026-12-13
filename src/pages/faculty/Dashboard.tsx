@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import TeachingGrid from '../../components/TeachingGrid'
 import { useAuth } from '../../context/AuthContext'
@@ -9,11 +9,11 @@ import {
   dayEntries,
   hoursOf,
   intervalSummary,
-  nextTeaching,
   prepsOn,
   teachEntries,
 } from '../../data/facultySchedule'
 import { DEMO, formatTime } from '../../data/studentSchedule'
+import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 import { downloadCsv } from '../../lib/exportCsv'
 
 const dayName: Record<string, string> = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday' }
@@ -31,12 +31,33 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 export default function FacultyDashboard() {
   const { user } = useAuth()
   const { list } = useNotifications()
+  const department = (user?.department ?? 'DIT') as ProspectusDepartment
+  const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
+    () => getCoursesByDepartment(department),
+  )
+
+  useEffect(() => {
+    const refresh = () => setProspectusCourses(getCoursesByDepartment(department))
+    const unsubscribe = subscribeToProspectusUpdates(refresh)
+    return unsubscribe
+  }, [department])
+
   if (!user) return null
 
+  const courseByCode = new Map(
+    prospectusCourses.map((course) => [course.courseCode.toLowerCase(), course]),
+  )
+  const scheduleEntries = teachEntries.map((entry) => ({
+    ...entry,
+    title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.code,
+    courseId: courseByCode.get(entry.code.toLowerCase())?.id,
+  }))
+  const today = dayEntries(DEMO.day, scheduleEntries)
+  const next = scheduleEntries.find(
+    (entry) => entry.day === DEMO.day && entry.start > `${String(Math.floor(DEMO.minutes / 60)).padStart(2, '0')}:${String(DEMO.minutes % 60).padStart(2, '0')}`,
+  )
   const lastName = user.name.split(' ').slice(-1)[0]
-  const today = dayEntries(DEMO.day)
-  const next = nextTeaching()
-  const subjects = new Set(teachEntries.map((x) => x.code)).size
+  const subjects = prospectusCourses.length
   const days = new Set(teachEntries.map((x) => x.day)).size
   const intervals = intervalSummary()
   const todayPreps = prepsOn(DEMO.day)
@@ -46,7 +67,7 @@ export default function FacultyDashboard() {
   const exportExcel = () =>
     downloadCsv('my-teaching-schedule.csv', [
       ['Day', 'Start', 'End', 'Code', 'Subject', 'Block', 'Room'],
-      ...teachEntries.map((e) => [e.day, formatTime(e.start), formatTime(e.end), e.code, e.title, e.block, e.room]),
+      ...scheduleEntries.map((e) => [e.day, formatTime(e.start), formatTime(e.end), e.code, e.title, e.block, e.room]),
     ])
 
   return (
@@ -116,7 +137,7 @@ export default function FacultyDashboard() {
             <span>At least 1 hour between every consecutive assignment</span>
           </p>
           <div className="mt-3">
-            <TeachingGrid entries={teachEntries} row={44} />
+            <TeachingGrid entries={scheduleEntries} row={44} />
           </div>
           <p className="mt-3 text-right text-[10px] text-slate-500">All times in Philippine Standard Time</p>
         </section>

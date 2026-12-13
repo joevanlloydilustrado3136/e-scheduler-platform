@@ -7,21 +7,13 @@ export interface TeachEntry {
   end: string
   code: string
   title: string
+  courseId?: string
   block: string
   room: string
 }
 
 export const MAX_PREPS = 4 // maximum daily preparations (different subjects per day)
 export const MIN_GAP = 60 // required minutes between consecutive assignments
-
-const titles: Record<string, string> = {
-  'CC 201': 'Data Structures',
-  'CC 202': 'Database Systems',
-  'IT 203': 'Web Development',
-  'CS 204': 'Algorithms',
-  'IT 205': 'Information Management',
-  'CS 301': 'Software Engineering',
-}
 
 const mk = (
   id: string,
@@ -31,7 +23,7 @@ const mk = (
   code: string,
   block: string,
   room: string,
-): TeachEntry => ({ id, day, start, end, code, title: titles[code], block, room })
+): TeachEntry => ({ id, day, start, end, code, title: code, block, room })
 
 export const teachEntries: TeachEntry[] = [
   mk('t1', 'Mon', '08:00', '09:00', 'CC 201', 'BSCS 2A', 'CL 1'),

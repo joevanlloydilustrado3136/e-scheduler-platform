@@ -7,6 +7,7 @@ export interface ClassEntry {
   end: string
   code: string
   title: string
+  courseId?: string
   room: string
   building: string
   instructor: string // kept in the data, but never shown to students (SRS FR-38)
@@ -25,18 +26,6 @@ export const DAYS: { key: Day; label: string; date: string }[] = [
 
 // Demo clock so the page looks the same in every demo: Tuesday, 9:30 AM
 export const DEMO = { day: 'Tue' as Day, long: 'Tuesday, November 10, 2026', minutes: 9 * 60 + 30 }
-
-export const subjects = [
-  { code: 'IT 311', title: 'Web Systems & Technologies', units: 3 },
-  { code: 'IT 312', title: 'Database Management Systems', units: 3 },
-  { code: 'IT 313', title: 'Networking 2', units: 3 },
-  { code: 'IT 314', title: 'Systems Analysis & Design', units: 3 },
-  { code: 'IT 315', title: 'Integrative Programming', units: 3 },
-  { code: 'GE 107', title: 'Ethics', units: 3 },
-  { code: 'PATHFIT 3', title: 'Physical Activity & Fitness', units: 2 },
-]
-
-export const totalUnits = subjects.reduce((sum, s) => sum + s.units, 0)
 
 const instructors: Record<string, string> = {
   'IT 311': 'Prof. Maria Santos',
@@ -57,8 +46,7 @@ function cls(
   room: string,
   building: string,
 ): ClassEntry {
-  const title = subjects.find((s) => s.code === code)?.title ?? code
-  return { id, day, start, end, code, title, room, building, instructor: instructors[code] ?? '' }
+  return { id, day, start, end, code, title: code, room, building, instructor: instructors[code] ?? '' }
 }
 
 export const entries: ClassEntry[] = [
