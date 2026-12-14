@@ -19,18 +19,31 @@ import SigningIn from './pages/SigningIn'
 import MySchedule from './pages/student/MySchedule'
 import Welcome from './pages/Welcome'
 import type { Role } from './types'
+import { chairpersonSupportRoutes } from './routes/chairpersonSupportRoutes'
 
 const roles: Role[] = ['chairperson', 'dean', 'faculty', 'student']
 
-// Pages that are already built. Everything else still shows the "coming next" page.
+const chairpersonBuilt: Record<string, ReactElement> = Object.fromEntries(
+  Object.entries(chairpersonSupportRoutes).map(([path, Page]) => [
+    path,
+    <Page />,
+  ]),
+)
+
+// Pages that are already built.
 const built: Record<string, ReactElement> = {
+  ...chairpersonBuilt,
+
   '/student/schedule': <MySchedule />,
   '/student/notifications': <NotificationsPage />,
+
   '/faculty/dashboard': <FacultyDashboard />,
   '/faculty/schedule': <TeachingSchedule />,
   '/faculty/unpublished': <Unpublished />,
   '/faculty/notifications': <NotificationsPage />,
+
   '/chairperson/notifications': <NotificationsPage />,
+
   '/dean/notifications': <NotificationsPage />,
 }
 
