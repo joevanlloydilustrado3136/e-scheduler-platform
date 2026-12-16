@@ -95,14 +95,11 @@ function Sidebar({ user, onNavigate }: { user: User; onNavigate: () => void }) {
 
 export default function AppShell() {
   const { user } = useAuth()
-  const { unread } = useNotifications()
   const [open, setOpen] = useState(false)
 
   if (!user) return null
 
-  const notifications = navByRole[user.role].find((i) => i.label === 'Notifications')
   const dept = user.role === 'dean' ? 'All departments' : (deptName[user.department ?? ''] ?? '')
-  const unreadCount = unread(user.role)
 
   return (
     <div className="min-h-screen bg-[#f0eee9]">
@@ -142,15 +139,6 @@ export default function AppShell() {
 
           <div className="flex shrink-0 items-center gap-3">
             <span className="hidden text-[11.5px] font-bold text-blue-950 md:block">1st semester · AY 2026–2027</span>
-            {notifications && (
-              <Link
-                to={notifications.path}
-                aria-label={`Notifications, ${unreadCount} unread`}
-                className="rounded-full bg-white/80 px-2.5 py-1 text-[11px] font-bold text-blue-950"
-              >
-                🔔 {unreadCount}
-              </Link>
-            )}
             <span className="rounded-full bg-white px-4 py-1.5 text-[11px] font-bold text-blue-950">
               {roleLabel[user.role]}
             </span>
