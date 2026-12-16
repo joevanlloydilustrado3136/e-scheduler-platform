@@ -1,0 +1,180 @@
+import { useMemo, useState, type ReactNode } from 'react'
+import { detectConflicts, isBlockFree, isInstructorFree, isQualified, isRoomFree, pickInstructor, resolveConflict, unitsOf as unitsFn } from './conflicts'
+import { BASE_UNITS, INITIAL_SECTIONS, INSTRUCTORS, ROOMS, fmtRange } from './data'
+import { ChairContext, type ChairCtx, type ExternalLink } from './useChair'
+import type { AuditEntry, Section, Unplaced } from './types'
+
+const ACTOR = 'Vivian B. Alfonso (Chairperson)'
+const now = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
+const insName = (id: string | null) => INSTRUCTORS.find((i) => i.id === id)?.name ?? 'Unassigned'
+const roomName = (id: string) => ROOMS.find((r) => r.id === id)?.name ?? id
+const describe = (s: Section) => `${s.code} ${s.block} · ${fmtRange(s.start, s.end)} · ${roomName(s.roomId)} · ${insName(s.instructorId)}`
+
+export function ChairProvider({ children }: { children: ReactNode }) {
+  const [sections, setSections] = useState<Section[]>(INITIAL_SECTIONS)
+  const [waivers, setWaivers] = useState<Record<string, string>>({})
+  const [published, setPublished] = useState({ version: 2, since: '6 Nov' })
+  const [draftVersion, setDraftVersion] = useState(3)
+  const [generatedAt, setGeneratedAt] = useState('8:42 AM')
+  const [ftl, setFtl] = useState<ChairCtx['ftl']>({ status: 'not_submitted', version: 3 })
+  const [unplaced, setUnplaced] = useState<Unplaced[]>([])
+  const [audit, setAudit] = useState<AuditEntry[]>([])
+  const [links, setLinks] = useState<ExternalLink[]>([
+    { id: 'l0', dept: 'Hospitality Management', email: 'teresita.domingo@msunaawan.edu.ph', version: 'Published v2', access: 'View only', expires: '7 Dec 2026', url: 'https://escheduler.msunaawan.edu.ph/ext/cbit-v2-hm01', sentAt: '8:35 AM' },
+  ])
+  const [updates, setUpdates] = useState<ChairCtx['updates']>([
+    { id: 'u1', title: 'Mathematics department link sent', detail: 'Published v2 shared for external coordination.', tag: 'Sent', time: '8:35 AM' },
+  ])
+
+  const value = useMemo<ChairCtx>(() => {
+    const unitsOf = (id: string) => unitsFn(sections, BASE_UNITS, id)
+    const conflicts = detectConflicts(sections, BASE_UNITS)
+    const hardConflicts = conflicts.filter((c) => c.hard)
+    const overloadAlerts = INSTRUCTORS.filter((i) => unitsOf(i.id) > i.maxUnits && !waivers[i.id])
+
+    const log = (title: string, detail: string, tag: string) =>
+      setUpdates((u) => [{ id: `u${Date.now()}${u.length}`, title, detail, tag, time: now() }, ...u].slice(0, 20))
+    const record = (action: string, oldValue: string, newValue: string) =>
+      setAudit((a) => [{ id: `a${Date.now()}${a.length}`, actor: ACTOR, time: now(), action, oldValue, newValue }, ...a].slice(0, 50))
+
+    /** Apply a schedule change: updates the draft, the recent-updates feed and the audit log. */
+    const apply = (next: Section[], title: string, detail: string, tag: string, action: string, oldValue: string, newValue: string) => {
+      setSections(next); setGeneratedAt(now()); log(title, detail, tag); record(action, oldValue, newValue)
+    }
+
+    /** Validate a proposed entry (SRS VR-01 … VR-08); returns an error message or null. */
+    const validate = (cand: Section, all: Section[]): string | null => {
+      const room = ROOMS.find((r) => r.id === cand.roomId)
+      if (!room) return 'Select a valid room.'
+      if (cand.start >= cand.end) return 'Start time must be earlier than end time.'
+      if (cand.instructorId && !isQualified(cand.instructorId, cand.code)) return `${insName(cand.instructorId)} has no recorded qualification for ${cand.code}.`
+      if (cand.lab && room.type !== 'Lab') return `${cand.code} is a laboratory class and needs a Lab room, not ${room.name}.`
+      if (cand.students > room.capacity) return `${room.name} seats ${room.capacity}; ${cand.block} has ${cand.students} students.`
+      if (!isRoomFree(all, cand.roomId, cand)) return `Room ${room.name} is already booked at ${fmtRange(cand.start, cand.end)}.`
+      if (cand.instructorId && !isInstructorFree(all, cand.instructorId, cand)) return `${insName(cand.instructorId)} already teaches at that time.`
+      if (!isBlockFree(all, cand)) return `${cand.block} already has a class at that time.`
+      return null
+    }
+
+    /** Build a candidate: place unassigned classes, fix conflicts, and report what cannot be placed (SRS FR-13 … FR-21). */
+    const build = (start: Section[]) => {
+      let cur = start
+      const failed: Unplaced[] = []
+      for (const s of start.filter((x) => !x.instructorId)) {
+        const pick = pickInstructor(cur, BASE_UNITS, s)
+        if (pick) cur = cur.map((x) => (x.id === s.id ? { ...x, instructorId: pick.id } : x))
+        else failed.push({ id: s.id, code: s.code, block: s.block, reason: 'No qualified instructor with spare load units is free at this time.' })
+      }
+      const tried = new Set<string>()
+      for (let i = 0; i < 40; i++) {
+        const c = detectConflicts(cur, BASE_UNITS).find((x) => !tried.has(x.id))
+        if (!c) break
+        const next = resolveConflict(cur, BASE_UNITS, c)
+        if (next) cur = next
+        else {
+          tried.add(c.id)
+          const s = cur.find((x) => x.id === c.sectionIds[0])
+          if (s && !failed.some((f) => f.id === s.id)) failed.push({ id: s.id, code: s.code, block: s.block, reason: `${c.title.split(' on ')[0]} — no valid replacement slot, room or instructor.` })
+        }
+      }
+      return { cur, failed }
+    }
+
+    return {
+      sections, instructors: INSTRUCTORS, conflicts, hardConflicts, unplaced, audit, unitsOf, overloadAlerts, waivers,
+      published, draftVersion, generatedAt, ftl, links, updates,
+
+      saveAssignment: (id, patch) => {
+        const cur = sections.find((s) => s.id === id)
+        if (!cur) return { ok: false, message: 'Select a class in the timetable first.' }
+        const cand = { ...cur, ...patch }
+        const err = validate(cand, sections)
+        if (err) return { ok: false, message: err }
+        apply(sections.map((s) => (s.id === id ? cand : s)), `${cand.code} assignment saved`, `${cand.block} · ${fmtRange(cand.start, cand.end)} · ${roomName(cand.roomId)}`, 'Saved', `Edit schedule entry ${cand.code} ${cand.block}`, describe(cur), describe(cand))
+        return { ok: true, message: `${cand.code} saved to draft v${draftVersion}.` }
+      },
+
+      assignInstructor: (sectionId, insId) => {
+        const cur = sections.find((s) => s.id === sectionId)
+        if (!cur) return { ok: false, message: 'Section not found.' }
+        if (insId && !isQualified(insId, cur.code)) return { ok: false, message: `${insName(insId)} has no recorded qualification for ${cur.code}.` }
+        if (insId && !isInstructorFree(sections, insId, { ...cur, instructorId: insId }))
+          return { ok: false, message: `${insName(insId)} has a time conflict with ${cur.code} (${fmtRange(cur.start, cur.end)}).` }
+        apply(sections.map((s) => (s.id === sectionId ? { ...s, instructorId: insId } : s)), `${cur.code} ${cur.block} reassigned`, insName(insId), 'Assigned', `Assign instructor ${cur.code} ${cur.block}`, insName(cur.instructorId), insName(insId))
+        return { ok: true }
+      },
+
+      resolve: (cid) => {
+        const c = conflicts.find((x) => x.id === cid)
+        if (!c) return { ok: false, message: 'Conflict no longer exists.' }
+        const next = resolveConflict(sections, BASE_UNITS, c)
+        if (!next) return { ok: false, message: 'No automatic fix is available. Adjust the assignment manually in the Timetable tab.' }
+        const t = sections.find((s) => s.id === c.sectionIds[0])!, n = next.find((s) => s.id === t.id)!
+        apply(next, c.title.split(' (')[0], c.fix, 'Resolved', `Resolve conflict: ${c.label.split(' · ')[1].toLowerCase()}`, describe(t), describe(n))
+        return { ok: true, message: c.fix }
+      },
+
+      resolveAll: () => {
+        const { cur, failed } = build(sections)
+        const before = conflicts.length, left = detectConflicts(cur, BASE_UNITS).length
+        if (cur !== sections) apply(cur, `${before - left} conflict(s) auto-resolved`, left ? `${left} still need manual review.` : 'No active conflicts.', 'Resolved', 'Auto-resolve all conflicts', `${before} active conflicts`, `${left} active conflicts`)
+        setUnplaced(failed)
+        return { ok: left === 0, message: left ? `${before - left} resolved, ${left} need manual review.` : `${before - left} resolved. No active conflicts.` }
+      },
+
+      generate: () => {
+        const { cur, failed } = build(sections)
+        const left = detectConflicts(cur, BASE_UNITS).length
+        setSections(cur); setGeneratedAt(now()); setUnplaced(failed)
+        record(`Generate candidate schedule (draft v${draftVersion})`, `${conflicts.length} active conflicts`, `${left} active conflicts, ${failed.length} unplaced`)
+        log(`Draft v${draftVersion} regenerated`, failed.length ? `${failed.length} class(es) could not be placed.` : `${cur.length} of ${cur.length} sections scheduled`, failed.length || left ? 'Review' : 'Ready')
+        return {
+          ok: failed.length === 0 && left === 0,
+          message: failed.length ? `Draft generated, but ${failed.length} class(es) could not be placed — see "Unplaced classes".`
+            : left ? `Draft generated with ${left} rule warning(s) left to review.` : 'Draft generated with no conflicts.',
+        }
+      },
+
+      publish: () => {
+        if (hardConflicts.length)
+          return { ok: false, message: `Cannot publish: ${hardConflicts.length} unresolved hard conflict${hardConflicts.length > 1 ? 's' : ''} (${hardConflicts.map((c) => c.label.split(' · ')[1].toLowerCase()).join(', ')}). Resolve them in the Conflict inspector first.` }
+        const warn = conflicts.length
+        setPublished({ version: draftVersion, since: new Date().toLocaleDateString('en-US', { day: 'numeric', month: 'short' }) })
+        setDraftVersion(draftVersion + 1); setFtl((f) => ({ ...f, version: draftVersion + 1 }))
+        log(`Schedule v${draftVersion} published`, 'Students and faculty now see this schedule.', 'Published')
+        record(`Finalize and publish schedule v${draftVersion}`, `Published v${published.version}`, `Published v${draftVersion}`)
+        return { ok: true, message: `Draft v${draftVersion} is finalized and published.${warn ? ` ${warn} rule warning(s) remain for review.` : ''}` }
+      },
+
+      sendLink: (l) => {
+        setLinks((p) => [{ ...l, id: `l${Date.now()}`, sentAt: now() }, ...p])
+        log(`${l.dept} link sent`, `${l.version} shared for external coordination.`, 'Sent')
+      },
+
+      addWaiver: (insId, file) => {
+        setWaivers((w) => ({ ...w, [insId]: file }))
+        log('Overload waiver recorded', `${insName(insId)} · ${file}`, 'Recorded')
+        record('Record overload waiver', 'No waiver', `${insName(insId)} · ${file}`)
+      },
+
+      reassignExcess: (insId) => {
+        const ex = sections.filter((s) => s.instructorId === insId).sort((a, b) => b.start - a.start)[0]
+        if (!ex) return { ok: false, message: 'No scheduled subject can be moved; upload a waiver instead.' }
+        const to = pickInstructor(sections, BASE_UNITS, ex, insId)
+        if (!to) return { ok: false, message: 'No qualified instructor has spare units and a free slot. Upload a waiver or adjust manually.' }
+        apply(sections.map((s) => (s.id === ex.id ? { ...s, instructorId: to.id } : s)), `${ex.code} reassigned`, `${insName(insId)} → ${to.name}`, 'Assigned', `Reassign excess subject ${ex.code} ${ex.block}`, insName(insId), to.name)
+        return { ok: true, message: `${ex.code} (${ex.block}) reassigned to ${to.name}.` }
+      },
+
+      submitPacket: () => {
+        if (overloadAlerts.length) return { ok: false, message: `Fix ${overloadAlerts.length} overload alert${overloadAlerts.length > 1 ? 's' : ''} (or upload a waiver) before submitting.` }
+        if (sections.some((s) => !s.instructorId)) return { ok: false, message: 'Every section needs an instructor before FTL submission.' }
+        setFtl({ status: 'pending_dean', version: draftVersion, submittedAt: now() })
+        log(`FTL v${draftVersion} submitted to the Dean`, `${INSTRUCTORS.length} FTLs compiled into 1 packet.`, 'Submitted')
+        return { ok: true, message: `${INSTRUCTORS.length} FTLs compiled and submitted to the Dean as 1 packet.` }
+      },
+    }
+  }, [sections, waivers, published, draftVersion, generatedAt, ftl, links, updates, unplaced, audit])
+
+  return <ChairContext.Provider value={value}>{children}</ChairContext.Provider>
+}
