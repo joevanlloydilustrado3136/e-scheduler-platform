@@ -31,7 +31,6 @@ const blank = {
   name: '',
   role: 'Instructor I',
   specialization: '',
-  appointment: 'Permanent',
   status: 'Active' as FacultyStatus,
 }
 
@@ -59,10 +58,12 @@ export default function FacultySections() {
       : ownFaculty.filter((x) => x.role === roleFilter)
 
   const activeCount = ownFaculty.filter(
-    (x) => x.status === 'Active').length
+    (x) => x.status === 'Active',
+  ).length
 
   const leaveCount = ownFaculty.filter(
-    (x) => x.status === 'On Study Leave').length
+    (x) => x.status === 'On Study Leave',
+  ).length
 
   const totalRoster = ownFaculty.length
 
@@ -80,7 +81,6 @@ export default function FacultySections() {
       name: member.name,
       role: member.role,
       specialization: member.specialization,
-      appointment: member.appointment,
       status: member.status,
     })
 
@@ -115,6 +115,7 @@ export default function FacultySections() {
         {
           ...form,
           id: `faculty-${Date.now()}`,
+          appointment: 'Permanent',
           department,
         },
       ])
@@ -142,6 +143,7 @@ export default function FacultySections() {
 
       <div className="flex gap-2 border-b border-slate-200">
         <button
+          type="button"
           onClick={() => setTab('faculty')}
           className={`border-b-2 px-4 py-3 text-sm font-bold ${
             tab === 'faculty'
@@ -153,6 +155,7 @@ export default function FacultySections() {
         </button>
 
         <button
+          type="button"
           onClick={() => setTab('sections')}
           className={`border-b-2 px-4 py-3 text-sm font-bold ${
             tab === 'sections'
@@ -221,7 +224,6 @@ export default function FacultySections() {
                         'Name',
                         'Role',
                         'Specialization',
-                        'Appointment',
                         'Status',
                         '',
                       ].map((x) => (
@@ -250,10 +252,6 @@ export default function FacultySections() {
                           {member.specialization}
                         </td>
 
-                        <td className="px-3 py-4 text-slate-600">
-                          {member.appointment}
-                        </td>
-
                         <td className="px-3 py-4">
                           <Pill
                             tone={
@@ -268,6 +266,7 @@ export default function FacultySections() {
 
                         <td className="px-3 py-4">
                           <button
+                            type="button"
                             onClick={() => openEdit(member)}
                             className="whitespace-nowrap text-xs font-bold text-blue-900 hover:underline"
                           >
@@ -439,25 +438,6 @@ export default function FacultySections() {
                   })
                 }
               />
-            </label>
-
-            <label className="block space-y-1 text-sm font-semibold">
-              Appointment
-
-              <select
-                className={inputClass}
-                value={form.appointment}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    appointment: e.target.value,
-                  })
-                }
-              >
-                <option>Permanent</option>
-                <option>Contractual</option>
-                <option>Temporary</option>
-              </select>
             </label>
 
             <label className="block space-y-1 text-sm font-semibold">
