@@ -1,42 +1,53 @@
-import { useMemo, useState, type ReactNode } from 'react'
-import { useAuth } from '../context/AuthContext'
-import { getDeptConfig } from './departments'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { detectConflicts, isBlockFree, isInstructorFree, isQualified, isRoomFree, pickInstructor, resolveConflict, unitsOf as unitsFn } from './conflicts'
-import { BASE_UNITS, INITIAL_SECTIONS, INSTRUCTORS, ROOMS, fmtRange } from './data'
+import { fmtRange } from './data'
+import { DEPARTMENTS } from './departments'
 import { ChairContext, type ChairCtx, type ExternalLink } from './useChair'
 import type { AuditEntry, Section, Unplaced } from './types'
 
 const now = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
-const insName = (id: string | null) => INSTRUCTORS.find((i) => i.id === id)?.name ?? 'Unassigned'
-const roomName = (id: string) => ROOMS.find((r) => r.id === id)?.name ?? id
-const describe = (s: Section) => `${s.code} ${s.block} · ${fmtRange(s.start, s.end)} · ${roomName(s.roomId)} · ${insName(s.instructorId)}`
 
-export function ChairProvider({ children }: { children: ReactNode }) {
-  const { user } = useAuth()
-  const dept = getDeptConfig(user?.department)
-  const ACTOR = `${user?.name ?? 'Chairperson'} (Chairperson)`
-  // only this department's instructors (plus shared GE/Math instructors)
-  const deptInstructors = useMemo(() => INSTRUCTORS.filter((i) => i.dept === dept.code || i.dept === 'ALL'), [dept.code])
-  const [sections, setSections] = useState<Section[]>(() => INITIAL_SECTIONS.filter((s) => s.dept === dept.code))
-  const [waivers, setWaivers] = useState<Record<string, string>>({})
-  const [published, setPublished] = useState({ version: 2, since: '6 Nov' })
-  const [draftVersion, setDraftVersion] = useState(3)
-  const [generatedAt, setGeneratedAt] = useState('8:42 AM')
-  const [ftl, setFtl] = useState<ChairCtx['ftl']>({ status: 'not_submitted', version: 3 })
-  const [unplaced, setUnplaced] = useState<Unplaced[]>([])
-  const [audit, setAudit] = useState<AuditEntry[]>([])
-  const [links, setLinks] = useState<ExternalLink[]>([
-    { id: 'l0', dept: 'Hospitality Management', email: 'teresita.domingo@msunaawan.edu.ph', version: 'Published v2', access: 'View only', expires: '7 Dec 2026', url: 'https://escheduler.msunaawan.edu.ph/ext/cbit-v2-hm01', sentAt: '8:35 AM' },
-  ])
-  const [updates, setUpdates] = useState<ChairCtx['updates']>([
-    { id: 'u1', title: 'Mathematics department link sent', detail: 'Published v2 shared for external coordination.', tag: 'Sent', time: '8:35 AM' },
+/** Like useState, but saved in the browser so the schedule survives a refresh. */
+function usePersisted<T>(key: string, initial: T) {
+  const [value, setValue] = useState<T>(() => {
+    try {
+      const raw = localStorage.getItem(key)
+      return raw ? (JSON.parse(raw) as T) : initial
+    } catch {
+      return initial
+    }
+  })
+  useEffect(() => {
+    try { localStorage.setItem(key, JSON.stringify(value)) } catch { /* storage blocked or full */ }
+  }, [key, value])
+  return [value, setValue] as const
+}
+
+export function ChairProvider({ children, dept, chairName }: { children: ReactNode; dept: string; chairName: string }) {
+  const d = DEPARTMENTS[dept] ?? DEPARTMENTS.DIT
+  const k = (name: string) => `escheduler:v1:chair:${dept}:${name}`
+  const [sections, setSections] = usePersisted<Section[]>(k('sections'), d.sections)
+  const [waivers, setWaivers] = usePersisted<Record<string, string>>(k('waivers'), {})
+  const [published, setPublished] = usePersisted(k('published'), { version: 2, since: '6 Nov' })
+  const [draftVersion, setDraftVersion] = usePersisted(k('draftVersion'), 3)
+  const [generatedAt, setGeneratedAt] = usePersisted(k('generatedAt'), '8:42 AM')
+  const [ftl, setFtl] = usePersisted<ChairCtx['ftl']>(k('ftl'), { status: 'not_submitted', version: 3 })
+  const [unplaced, setUnplaced] = usePersisted<Unplaced[]>(k('unplaced'), [])
+  const [audit, setAudit] = usePersisted<AuditEntry[]>(k('audit'), [])
+  const [links, setLinks] = usePersisted<ExternalLink[]>(k('links'), [{ id: 'l0', ...d.seedLink }])
+  const [updates, setUpdates] = usePersisted<ChairCtx['updates']>(k('updates'), [
+    { id: 'u1', title: `${d.seedLink.dept} link sent`, detail: 'Published v2 shared for external coordination.', tag: 'Sent', time: '8:35 AM' },
   ])
 
   const value = useMemo<ChairCtx>(() => {
-    const unitsOf = (id: string) => unitsFn(sections, BASE_UNITS, id)
-    const conflicts = detectConflicts(sections, BASE_UNITS)
+    const ACTOR = `${chairName} (Chairperson)`
+    const insName = (id: string | null) => d.instructors.find((i) => i.id === id)?.name ?? 'Unassigned'
+    const roomName = (id: string) => d.rooms.find((r) => r.id === id)?.name ?? id
+    const describe = (s: Section) => `${s.code} ${s.block} · ${fmtRange(s.start, s.end)} · ${roomName(s.roomId)} · ${insName(s.instructorId)}`
+    const unitsOf = (id: string) => unitsFn(sections, d.baseUnits, id)
+    const conflicts = detectConflicts(sections, d)
     const hardConflicts = conflicts.filter((c) => c.hard)
-    const overloadAlerts = deptInstructors.filter((i) => unitsOf(i.id) > i.maxUnits && !waivers[i.id])
+    const overloadAlerts = d.instructors.filter((i) => unitsOf(i.id) > i.maxUnits && !waivers[i.id])
 
     const log = (title: string, detail: string, tag: string) =>
       setUpdates((u) => [{ id: `u${Date.now()}${u.length}`, title, detail, tag, time: now() }, ...u].slice(0, 20))
@@ -50,10 +61,10 @@ export function ChairProvider({ children }: { children: ReactNode }) {
 
     /** Validate a proposed entry (SRS VR-01 … VR-08); returns an error message or null. */
     const validate = (cand: Section, all: Section[]): string | null => {
-      const room = ROOMS.find((r) => r.id === cand.roomId)
+      const room = d.rooms.find((r) => r.id === cand.roomId)
       if (!room) return 'Select a valid room.'
       if (cand.start >= cand.end) return 'Start time must be earlier than end time.'
-      if (cand.instructorId && !isQualified(cand.instructorId, cand.code)) return `${insName(cand.instructorId)} has no recorded qualification for ${cand.code}.`
+      if (cand.instructorId && !isQualified(d, cand.instructorId, cand.code)) return `${insName(cand.instructorId)} has no recorded qualification for ${cand.code}.`
       if (cand.lab && room.type !== 'Lab') return `${cand.code} is a laboratory class and needs a Lab room, not ${room.name}.`
       if (cand.students > room.capacity) return `${room.name} seats ${room.capacity}; ${cand.block} has ${cand.students} students.`
       if (!isRoomFree(all, cand.roomId, cand)) return `Room ${room.name} is already booked at ${fmtRange(cand.start, cand.end)}.`
@@ -67,15 +78,15 @@ export function ChairProvider({ children }: { children: ReactNode }) {
       let cur = start
       const failed: Unplaced[] = []
       for (const s of start.filter((x) => !x.instructorId)) {
-        const pick = pickInstructor(cur, BASE_UNITS, s)
+        const pick = pickInstructor(cur, d, s)
         if (pick) cur = cur.map((x) => (x.id === s.id ? { ...x, instructorId: pick.id } : x))
         else failed.push({ id: s.id, code: s.code, block: s.block, reason: 'No qualified instructor with spare load units is free at this time.' })
       }
       const tried = new Set<string>()
       for (let i = 0; i < 40; i++) {
-        const c = detectConflicts(cur, BASE_UNITS).find((x) => !tried.has(x.id))
+        const c = detectConflicts(cur, d).find((x) => !tried.has(x.id))
         if (!c) break
-        const next = resolveConflict(cur, BASE_UNITS, c)
+        const next = resolveConflict(cur, d, c)
         if (next) cur = next
         else {
           tried.add(c.id)
@@ -87,7 +98,9 @@ export function ChairProvider({ children }: { children: ReactNode }) {
     }
 
     return {
-      sections, instructors: deptInstructors, department: dept, conflicts, hardConflicts, unplaced, audit, unitsOf, overloadAlerts, waivers,
+      dept: d.code, deptName: d.name, chairName, defaultBlock: d.defaultBlock, rooms: d.rooms, baseUnits: d.baseUnits, partners: d.partners,
+      isQualified: (insId, code) => isQualified(d, insId, code),
+      sections, instructors: d.instructors, conflicts, hardConflicts, unplaced, audit, unitsOf, overloadAlerts, waivers,
       published, draftVersion, generatedAt, ftl, links, updates,
 
       saveAssignment: (id, patch) => {
@@ -103,7 +116,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
       assignInstructor: (sectionId, insId) => {
         const cur = sections.find((s) => s.id === sectionId)
         if (!cur) return { ok: false, message: 'Section not found.' }
-        if (insId && !isQualified(insId, cur.code)) return { ok: false, message: `${insName(insId)} has no recorded qualification for ${cur.code}.` }
+        if (insId && !isQualified(d, insId, cur.code)) return { ok: false, message: `${insName(insId)} has no recorded qualification for ${cur.code}.` }
         if (insId && !isInstructorFree(sections, insId, { ...cur, instructorId: insId }))
           return { ok: false, message: `${insName(insId)} has a time conflict with ${cur.code} (${fmtRange(cur.start, cur.end)}).` }
         apply(sections.map((s) => (s.id === sectionId ? { ...s, instructorId: insId } : s)), `${cur.code} ${cur.block} reassigned`, insName(insId), 'Assigned', `Assign instructor ${cur.code} ${cur.block}`, insName(cur.instructorId), insName(insId))
@@ -113,7 +126,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
       resolve: (cid) => {
         const c = conflicts.find((x) => x.id === cid)
         if (!c) return { ok: false, message: 'Conflict no longer exists.' }
-        const next = resolveConflict(sections, BASE_UNITS, c)
+        const next = resolveConflict(sections, d, c)
         if (!next) return { ok: false, message: 'No automatic fix is available. Adjust the assignment manually in the Timetable tab.' }
         const t = sections.find((s) => s.id === c.sectionIds[0])!, n = next.find((s) => s.id === t.id)!
         apply(next, c.title.split(' (')[0], c.fix, 'Resolved', `Resolve conflict: ${c.label.split(' · ')[1].toLowerCase()}`, describe(t), describe(n))
@@ -122,7 +135,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
 
       resolveAll: () => {
         const { cur, failed } = build(sections)
-        const before = conflicts.length, left = detectConflicts(cur, BASE_UNITS).length
+        const before = conflicts.length, left = detectConflicts(cur, d).length
         if (cur !== sections) apply(cur, `${before - left} conflict(s) auto-resolved`, left ? `${left} still need manual review.` : 'No active conflicts.', 'Resolved', 'Auto-resolve all conflicts', `${before} active conflicts`, `${left} active conflicts`)
         setUnplaced(failed)
         return { ok: left === 0, message: left ? `${before - left} resolved, ${left} need manual review.` : `${before - left} resolved. No active conflicts.` }
@@ -130,7 +143,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
 
       generate: () => {
         const { cur, failed } = build(sections)
-        const left = detectConflicts(cur, BASE_UNITS).length
+        const left = detectConflicts(cur, d).length
         setSections(cur); setGeneratedAt(now()); setUnplaced(failed)
         record(`Generate candidate schedule (draft v${draftVersion})`, `${conflicts.length} active conflicts`, `${left} active conflicts, ${failed.length} unplaced`)
         log(`Draft v${draftVersion} regenerated`, failed.length ? `${failed.length} class(es) could not be placed.` : `${cur.length} of ${cur.length} sections scheduled`, failed.length || left ? 'Review' : 'Ready')
@@ -166,7 +179,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
       reassignExcess: (insId) => {
         const ex = sections.filter((s) => s.instructorId === insId).sort((a, b) => b.start - a.start)[0]
         if (!ex) return { ok: false, message: 'No scheduled subject can be moved; upload a waiver instead.' }
-        const to = pickInstructor(sections, BASE_UNITS, ex, insId)
+        const to = pickInstructor(sections, d, ex, insId)
         if (!to) return { ok: false, message: 'No qualified instructor has spare units and a free slot. Upload a waiver or adjust manually.' }
         apply(sections.map((s) => (s.id === ex.id ? { ...s, instructorId: to.id } : s)), `${ex.code} reassigned`, `${insName(insId)} → ${to.name}`, 'Assigned', `Reassign excess subject ${ex.code} ${ex.block}`, insName(insId), to.name)
         return { ok: true, message: `${ex.code} (${ex.block}) reassigned to ${to.name}.` }
@@ -176,11 +189,11 @@ export function ChairProvider({ children }: { children: ReactNode }) {
         if (overloadAlerts.length) return { ok: false, message: `Fix ${overloadAlerts.length} overload alert${overloadAlerts.length > 1 ? 's' : ''} (or upload a waiver) before submitting.` }
         if (sections.some((s) => !s.instructorId)) return { ok: false, message: 'Every section needs an instructor before FTL submission.' }
         setFtl({ status: 'pending_dean', version: draftVersion, submittedAt: now() })
-        log(`FTL v${draftVersion} submitted to the Dean`, `${deptInstructors.length} FTLs compiled into 1 packet.`, 'Submitted')
-        return { ok: true, message: `${deptInstructors.length} FTLs compiled and submitted to the Dean as 1 packet.` }
+        log(`FTL v${draftVersion} submitted to the Dean`, `${d.instructors.length} FTLs compiled into 1 packet.`, 'Submitted')
+        return { ok: true, message: `${d.instructors.length} FTLs compiled and submitted to the Dean as 1 packet.` }
       },
     }
-  }, [sections, waivers, published, draftVersion, generatedAt, ftl, links, updates, unplaced, audit, deptInstructors, dept, ACTOR])
+  }, [d, chairName, sections, waivers, published, draftVersion, generatedAt, ftl, links, updates, unplaced, audit])
 
   return <ChairContext.Provider value={value}>{children}</ChairContext.Provider>
 }

@@ -1,6 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { DeptConfig } from './departments'
-import type { AuditEntry, Conflict, Instructor, Section, Unplaced } from './types'
+import type { AuditEntry, Conflict, Instructor, Room, Section, Unplaced } from './types'
 
 export interface ExternalLink {
   id: string; dept: string; email: string; version: string; access: string; expires: string; url: string; sentAt: string
@@ -8,9 +7,16 @@ export interface ExternalLink {
 export type Result = { ok: boolean; message?: string }
 
 export interface ChairCtx {
+  dept: 'DIT' | 'DABM' | 'DHM'          // the chairperson's own department
+  deptName: string                       // e.g. "Hospitality Management"
+  chairName: string
+  defaultBlock: string                   // block shown first in the timetable
   sections: Section[]
   instructors: Instructor[]
-  department: DeptConfig               // the signed-in chairperson's department (blocks, program, name)
+  rooms: Room[]
+  baseUnits: Record<string, number>
+  partners: { name: string; email: string }[]
+  isQualified: (insId: string, code: string) => boolean
   conflicts: Conflict[]
   hardConflicts: Conflict[]            // block finalization/publication (SRS FR-27)
   unplaced: Unplaced[]                 // classes the last generation could not place (SRS FR-21)

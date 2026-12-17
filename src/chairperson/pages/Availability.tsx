@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ROOMS, fmtRange } from '../data'
+import { fmtRange } from '../data'
 import { useChair } from '../useChair'
 import type { Day } from '../types'
 import { Card, Pill, inputCls } from '../ui'
@@ -17,7 +17,7 @@ export default function Availability() {
   const c = useChair()
   const [year, setYear] = useState(2)
   const [day, setDay] = useState<Day>('Mon')
-  const [room, setRoom] = useState('C-301')
+  const [room, setRoom] = useState(c.rooms[0]?.id ?? '')
 
   const taken = (key: 'roomId' | 'instructorId', id: string, [s, e]: [number, number]) =>
     c.sections.some((x) => x[key] === id && x.days.includes(day) && x.start < e && s < x.end)
@@ -33,13 +33,13 @@ export default function Availability() {
         <span className="text-slate-500">Day:</span>
         <select className={`${inputCls} w-auto`} value={day} onChange={(e) => setDay(e.target.value as Day)} aria-label="Day">{DAYS.map((d) => <option key={d}>{d}</option>)}</select>
       </div>
-      <h2 className="mt-5 text-lg font-extrabold text-[#14224f]">Weekly Availability Grid for <select aria-label="Room" value={room} onChange={(e) => setRoom(e.target.value)} className="rounded-md border border-slate-200 px-2 py-0.5 text-base">{ROOMS.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></h2>
+      <h2 className="mt-5 text-lg font-extrabold text-[#14224f]">Weekly Availability Grid for <select aria-label="Room" value={room} onChange={(e) => setRoom(e.target.value)} className="rounded-md border border-slate-200 px-2 py-0.5 text-base">{c.rooms.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}</select></h2>
       <p className="mb-4 text-xs text-slate-500">Real-time system validation checks for teaching windows and room loads · {day}</p>
       <div className="overflow-x-auto rounded-xl border border-slate-200">
         <table className="w-full text-left text-xs">
           <thead className="bg-slate-50 font-bold"><tr><th className="px-4 py-3">Room &amp; Faculty Availability Matrix</th>{WINDOWS.map((w) => <th key={w[0]} className="px-3 py-3 text-center">{fmtRange(w[0], w[1]).replace(/ (AM|PM)/g, '')}</th>)}</tr></thead>
           <tbody>
-            {ROOMS.map((r) => <tr key={r.id} className={`border-t border-slate-100 ${r.id === room ? 'bg-amber-50/50' : ''}`}><td className="px-4 py-2 font-bold">{r.id.startsWith('LAB') ? r.name : `Room ${r.name}`}</td>{WINDOWS.map((w) => <Cell key={w[0]} busy={taken('roomId', r.id, w)} />)}</tr>)}
+            {c.rooms.map((r) => <tr key={r.id} className={`border-t border-slate-100 ${r.id === room ? 'bg-amber-50/50' : ''}`}><td className="px-4 py-2 font-bold">{r.type === 'Lab' ? r.name : `Room ${r.name}`}</td>{WINDOWS.map((w) => <Cell key={w[0]} busy={taken('roomId', r.id, w)} />)}</tr>)}
             {facultyForYear.map((i) => <tr key={i.id} className="border-t border-slate-100"><td className="px-4 py-2 font-bold">{i.name}</td>{WINDOWS.map((w) => <Cell key={w[0]} busy={taken('instructorId', i.id, w)} />)}</tr>)}
           </tbody>
         </table>
