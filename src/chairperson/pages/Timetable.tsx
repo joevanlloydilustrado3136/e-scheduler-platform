@@ -19,21 +19,22 @@ const keyOf = (s: Section, by: ColorBy) =>
   by === 'subject' ? s.code : by === 'room' ? ROOMS.find((r) => r.id === s.roomId)?.name ?? s.roomId : INSTRUCTORS.find((i) => i.id === s.instructorId)?.name ?? 'Unassigned'
 
 /** Print / export the displayed schedule view (SRS FR-33). Use the browser's "Save as PDF" to export. */
-function printSchedule(block: string, list: Section[]) {
+function printSchedule(deptName: string, block: string, list: Section[]) {
   const w = window.open('', '_blank')
   if (!w) return
   const rows = [...list].sort((a, b) => a.start - b.start).map((s) =>
     `<tr><td>${dayPattern(s.days)}</td><td>${fmtRange(s.start, s.end)}</td><td>${s.code} ${s.title}</td><td>${ROOMS.find((r) => r.id === s.roomId)?.name ?? ''}</td><td>${INSTRUCTORS.find((i) => i.id === s.instructorId)?.name ?? 'Unassigned'}</td></tr>`).join('')
-  w.document.write(`<html><head><title>${block} schedule</title><style>body{font-family:Arial;padding:28px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px;font-size:13px;text-align:left}</style></head><body><h2>CBIT · Information Technology — ${block}</h2><p>1st Semester, AY 2026–2027 · Draft schedule</p><table><tr><th>Days</th><th>Time</th><th>Subject</th><th>Room</th><th>Instructor</th></tr>${rows}</table></body></html>`)
+  w.document.write(`<html><head><title>${block} schedule</title><style>body{font-family:Arial;padding:28px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px;font-size:13px;text-align:left}</style></head><body><h2>CBIT · ${deptName} — ${block}</h2><p>1st Semester, AY 2026–2027 · Draft schedule</p><table><tr><th>Days</th><th>Time</th><th>Subject</th><th>Room</th><th>Instructor</th></tr>${rows}</table></body></html>`)
   w.document.close(); w.print()
 }
 
 export default function Timetable() {
   const c = useChair()
-  const blocks = [...new Set(c.sections.map((s) => s.block))].sort()
-  const [block, setBlock] = useState('BSIT 2A')
+  // blocks come from departments.ts (plus any block that already has classes)
+  const blocks = [...new Set([...c.department.blocks, ...c.sections.map((s) => s.block)])].sort()
+  const [block, setBlock] = useState(c.department.defaultBlock)
   const [page, setPage] = useState(0)
-  const [sel, setSel] = useState<string | null>('s01')
+  const [sel, setSel] = useState<string | null>(() => c.sections.find((s) => s.block === c.department.defaultBlock)?.id ?? null)
   const [linkOpen, setLinkOpen] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [pubOpen, setPubOpen] = useState(false)
@@ -71,7 +72,7 @@ export default function Timetable() {
             <div className="flex gap-2">
               <AmberBtn onClick={() => { const r = c.generate(); setMsg({ ok: r.ok, text: r.message ?? '' }) }}>Generate schedule</AmberBtn>
               <OutlineBtn onClick={() => setLinkOpen(true)}>Send external link</OutlineBtn>
-              <OutlineBtn onClick={() => printSchedule(block, mine)}>Print / export</OutlineBtn>
+              <OutlineBtn onClick={() => printSchedule(c.department.name, block, mine)}>Print / export</OutlineBtn>
             </div>
           </div>
 
@@ -200,7 +201,7 @@ function AssignmentPanel({ section, onResult }: { section: Section | null; onRes
       <Pill tone="amber">Draft v{c.draftVersion}</Pill>
       <div className="mt-3 space-y-3 text-xs font-bold">
         <label className="block">Block / year level<input className={`${inputCls} mt-1 bg-slate-50`} readOnly value={`${section.block} · Year ${section.year}`} /></label>
-        <label className="block">Instructor<select className={`${inputCls} mt-1`} value={d.ins} onChange={(e) => set({ ins: e.target.value })}><option value="">Unassigned</option>{INSTRUCTORS.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
+        <label className="block">Instructor<select className={`${inputCls} mt-1`} value={d.ins} onChange={(e) => set({ ins: e.target.value })}><option value="">Unassigned</option>{c.instructors.map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}</select></label>
         <label className="block">Room<select className={`${inputCls} mt-1`} value={d.room} onChange={(e) => set({ room: e.target.value })}>{ROOMS.map((r) => <option key={r.id} value={r.id}>{r.name} · {r.capacity} seats</option>)}</select></label>
         <label className="block">Time slot<select className={`${inputCls} mt-1`} value={d.slot} onChange={(e) => set({ slot: e.target.value })}>{slots.map((s) => <option key={s.v} value={s.v}>{s.l}</option>)}</select></label>
         <PrimaryBtn onClick={save}>Save assignment</PrimaryBtn>

@@ -36,7 +36,8 @@ export function pickRoom(sections: Section[], s: Section): string | undefined {
 /** Qualified instructor with spare units who is free at the section's time. */
 export function pickInstructor(sections: Section[], baseUnits: Record<string, number>, s: Section, exclude?: string): Instructor | undefined {
   return INSTRUCTORS
-    .filter((i) => i.id !== exclude && i.id !== 'i01')
+    .filter((i) => i.id !== exclude && i.role !== 'Chairperson')
+    .filter((i) => i.dept === s.dept || i.dept === 'ALL')
     .filter((i) => isQualified(i.id, s.code))
     .filter((i) => unitsOf(sections, baseUnits, i.id) + s.units <= i.maxUnits)
     .filter((i) => isInstructorFree(sections, i.id, s))

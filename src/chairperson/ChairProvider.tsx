@@ -1,17 +1,23 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { useAuth } from '../context/AuthContext'
+import { getDeptConfig } from './departments'
 import { detectConflicts, isBlockFree, isInstructorFree, isQualified, isRoomFree, pickInstructor, resolveConflict, unitsOf as unitsFn } from './conflicts'
 import { BASE_UNITS, INITIAL_SECTIONS, INSTRUCTORS, ROOMS, fmtRange } from './data'
 import { ChairContext, type ChairCtx, type ExternalLink } from './useChair'
 import type { AuditEntry, Section, Unplaced } from './types'
 
-const ACTOR = 'Vivian B. Alfonso (Chairperson)'
 const now = () => new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })
 const insName = (id: string | null) => INSTRUCTORS.find((i) => i.id === id)?.name ?? 'Unassigned'
 const roomName = (id: string) => ROOMS.find((r) => r.id === id)?.name ?? id
 const describe = (s: Section) => `${s.code} ${s.block} · ${fmtRange(s.start, s.end)} · ${roomName(s.roomId)} · ${insName(s.instructorId)}`
 
 export function ChairProvider({ children }: { children: ReactNode }) {
-  const [sections, setSections] = useState<Section[]>(INITIAL_SECTIONS)
+  const { user } = useAuth()
+  const dept = getDeptConfig(user?.department)
+  const ACTOR = `${user?.name ?? 'Chairperson'} (Chairperson)`
+  // only this department's instructors (plus shared GE/Math instructors)
+  const deptInstructors = useMemo(() => INSTRUCTORS.filter((i) => i.dept === dept.code || i.dept === 'ALL'), [dept.code])
+  const [sections, setSections] = useState<Section[]>(() => INITIAL_SECTIONS.filter((s) => s.dept === dept.code))
   const [waivers, setWaivers] = useState<Record<string, string>>({})
   const [published, setPublished] = useState({ version: 2, since: '6 Nov' })
   const [draftVersion, setDraftVersion] = useState(3)
@@ -30,7 +36,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
     const unitsOf = (id: string) => unitsFn(sections, BASE_UNITS, id)
     const conflicts = detectConflicts(sections, BASE_UNITS)
     const hardConflicts = conflicts.filter((c) => c.hard)
-    const overloadAlerts = INSTRUCTORS.filter((i) => unitsOf(i.id) > i.maxUnits && !waivers[i.id])
+    const overloadAlerts = deptInstructors.filter((i) => unitsOf(i.id) > i.maxUnits && !waivers[i.id])
 
     const log = (title: string, detail: string, tag: string) =>
       setUpdates((u) => [{ id: `u${Date.now()}${u.length}`, title, detail, tag, time: now() }, ...u].slice(0, 20))
@@ -81,7 +87,7 @@ export function ChairProvider({ children }: { children: ReactNode }) {
     }
 
     return {
-      sections, instructors: INSTRUCTORS, conflicts, hardConflicts, unplaced, audit, unitsOf, overloadAlerts, waivers,
+      sections, instructors: deptInstructors, department: dept, conflicts, hardConflicts, unplaced, audit, unitsOf, overloadAlerts, waivers,
       published, draftVersion, generatedAt, ftl, links, updates,
 
       saveAssignment: (id, patch) => {
@@ -170,11 +176,11 @@ export function ChairProvider({ children }: { children: ReactNode }) {
         if (overloadAlerts.length) return { ok: false, message: `Fix ${overloadAlerts.length} overload alert${overloadAlerts.length > 1 ? 's' : ''} (or upload a waiver) before submitting.` }
         if (sections.some((s) => !s.instructorId)) return { ok: false, message: 'Every section needs an instructor before FTL submission.' }
         setFtl({ status: 'pending_dean', version: draftVersion, submittedAt: now() })
-        log(`FTL v${draftVersion} submitted to the Dean`, `${INSTRUCTORS.length} FTLs compiled into 1 packet.`, 'Submitted')
-        return { ok: true, message: `${INSTRUCTORS.length} FTLs compiled and submitted to the Dean as 1 packet.` }
+        log(`FTL v${draftVersion} submitted to the Dean`, `${deptInstructors.length} FTLs compiled into 1 packet.`, 'Submitted')
+        return { ok: true, message: `${deptInstructors.length} FTLs compiled and submitted to the Dean as 1 packet.` }
       },
     }
-  }, [sections, waivers, published, draftVersion, generatedAt, ftl, links, updates, unplaced, audit])
+  }, [sections, waivers, published, draftVersion, generatedAt, ftl, links, updates, unplaced, audit, deptInstructors, dept, ACTOR])
 
   return <ChairContext.Provider value={value}>{children}</ChairContext.Provider>
 }

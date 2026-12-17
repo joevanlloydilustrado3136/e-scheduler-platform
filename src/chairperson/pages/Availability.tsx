@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { INSTRUCTORS, ROOMS, fmtRange } from '../data'
+import { ROOMS, fmtRange } from '../data'
 import { useChair } from '../useChair'
 import type { Day } from '../types'
 import { Card, Pill, inputCls } from '../ui'
@@ -21,7 +21,7 @@ export default function Availability() {
 
   const taken = (key: 'roomId' | 'instructorId', id: string, [s, e]: [number, number]) =>
     c.sections.some((x) => x[key] === id && x.days.includes(day) && x.start < e && s < x.end)
-  const facultyForYear = INSTRUCTORS.filter((i) => c.sections.some((s) => s.instructorId === i.id && s.year === year))
+  const facultyForYear = c.instructors.filter((i) => c.sections.some((s) => s.instructorId === i.id && s.year === year))
 
   return (
     <Card className="p-6">
