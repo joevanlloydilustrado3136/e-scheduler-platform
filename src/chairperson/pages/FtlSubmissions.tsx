@@ -64,7 +64,7 @@ function PreviewModal({ ins, onClose }: { ins: Instructor; onClose: () => void }
     const rows = mine.map((s) => `<tr><td>${s.code}</td><td>${s.title}</td><td>${s.block} · ${dayPattern(s.days)} ${fmt24(s.start)}–${fmt24(s.end)}</td><td style="text-align:right">${s.units.toFixed(1)}</td></tr>`).join('')
     const w = window.open('', '_blank')
     if (!w) return
-    w.document.write(`<html><head><title>FTL ${ins.name}</title><style>body{font-family:Arial;padding:32px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px;font-size:13px}h2,p{text-align:center;margin:4px}</style></head><body><h2>MINDANAO STATE UNIVERSITY AT NAAWAN</h2><p>College of Business and Information Technology · Faculty Teaching Load (FTL)</p><p>1st Semester, AY 2026–2027 | ${ins.role} | Total Assigned: ${u.toFixed(1)} Units</p><br/><table><tr><th>Course</th><th>Title</th><th>Sections & Schedule</th><th>Units</th></tr>${rows}</table><br/><p>Prepared & Endorsed by: Vivian B. Alfonso, Chairperson</p><p>For Approval by: Dean, CBIT</p></body></html>`)
+    w.document.write(`<html><head><title>FTL ${ins.name}</title><style>body{font-family:Arial;padding:32px}table{width:100%;border-collapse:collapse}td,th{border:1px solid #ccc;padding:6px;font-size:13px}h2,p{text-align:center;margin:4px}</style></head><body><h2>MINDANAO STATE UNIVERSITY AT NAAWAN</h2><p>College of Business and Information Technology · Faculty Teaching Load (FTL)</p><p>1st Semester, AY 2026–2027 | ${ins.role} | Total Assigned: ${u.toFixed(1)} Units</p><br/><table><tr><th>Course</th><th>Title</th><th>Sections & Schedule</th><th>Units</th></tr>${rows}</table><br/><p>Prepared & Endorsed by: ${c.chairName}, Chairperson</p><p>For Approval by: Dean, CBIT</p></body></html>`)
     w.document.close(); w.print()
   }
 
@@ -82,7 +82,7 @@ function PreviewModal({ ins, onClose }: { ins: Instructor; onClose: () => void }
       <div className={`mt-3 flex justify-between rounded-xl border p-3 text-xs font-bold ${u > ins.maxUnits && !c.waivers[ins.id] ? 'border-red-300 bg-red-50 text-red-700' : 'border-green-300 bg-green-50 text-green-800'}`}>
         <span>Total Assigned Teaching Load: {u.toFixed(1)} Units ({mine.length} Section{mine.length === 1 ? '' : 's'} in this timetable)</span><span>{u > ins.maxUnits && !c.waivers[ins.id] ? 'Fix overload' : 'Ready for Dean'}</span></div>
       <div className="mt-3 grid grid-cols-2 gap-3 text-[11px]">
-        <div className="rounded-xl border border-slate-200 p-3"><div className="text-slate-500">Prepared &amp; Endorsed by:</div><b>Vivian B. Alfonso, Chairperson</b></div>
+        <div className="rounded-xl border border-slate-200 p-3"><div className="text-slate-500">Prepared &amp; Endorsed by:</div><b>{c.chairName}, Chairperson</b></div>
         <div className="rounded-xl border border-slate-200 p-3"><div className="text-slate-500">For Approval by:</div><b>Dean, CBIT (Department FTL Packet)</b></div></div>
       <div className="mt-4 grid grid-cols-2 gap-3"><OutlineBtn onClick={print}>Download Individual PDF</OutlineBtn><PrimaryBtn onClick={onClose}>Done / Close</PrimaryBtn></div>
       <div className="mt-3 text-center text-[10px] text-slate-500">Document ID: FTL-2026-CBIT-{String(idx).padStart(3, '0')} · Compiled automatically into Department FTL Packet</div>

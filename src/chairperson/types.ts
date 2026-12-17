@@ -2,7 +2,6 @@ export type Day = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat'
 
 export interface Instructor {
   id: string
-  dept: 'DIT' | 'DABM' | 'DHM' | 'ALL'   // ALL = shared (GE / Math)
   name: string
   role: string
   maxUnits: number
@@ -20,7 +19,6 @@ export interface Section {
   code: string
   title: string
   block: string        // e.g. "BSIT 2A"
-  dept: 'DIT' | 'DABM' | 'DHM'
   year: number
   units: number
   days: Day[]
@@ -49,3 +47,17 @@ export interface Conflict {
 
 export interface Unplaced { id: string; code: string; block: string; reason: string }
 export interface AuditEntry { id: string; actor: string; time: string; action: string; oldValue: string; newValue: string }
+
+/** Everything the scheduling workspace needs for one department (blocks, subjects, faculty, rooms). */
+export interface DeptData {
+  code: 'DIT' | 'DABM' | 'DHM'
+  name: string                              // e.g. "Information Technology"
+  defaultBlock: string                      // block shown first in the timetable
+  instructors: Instructor[]
+  rooms: Room[]
+  qualifications: Record<string, string[]>  // instructor id -> subject codes they may teach
+  baseUnits: Record<string, number>         // teaching load outside this timetable
+  sections: Section[]                       // seed timetable
+  partners: { name: string; email: string }[]
+  seedLink: { dept: string; email: string; version: string; access: string; expires: string; url: string; sentAt: string }
+}

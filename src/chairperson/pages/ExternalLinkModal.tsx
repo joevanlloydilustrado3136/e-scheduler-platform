@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { PARTNER_DEPTS, TODAY } from '../data'
+import { TODAY } from '../data'
 import { useChair } from '../useChair'
 import { Modal, OutlineBtn, PrimaryBtn, inputCls } from '../ui'
 
@@ -10,8 +10,8 @@ const fmtLong = (d: Date) => d.toLocaleDateString('en-GB', { day: 'numeric', mon
 
 export default function ExternalLinkModal({ onClose }: { onClose: () => void }) {
   const c = useChair()
-  const [dept, setDept] = useState(PARTNER_DEPTS[0].name)
-  const [email, setEmail] = useState(PARTNER_DEPTS[0].email)
+  const [dept, setDept] = useState(c.partners[0]?.name ?? '')
+  const [email, setEmail] = useState(c.partners[0]?.email ?? '')
   const [version, setVersion] = useState<'pub' | 'draft'>('pub')
   const [access, setAccess] = useState('View & Comment Only')
   const [days, setDays] = useState(14)
@@ -24,7 +24,7 @@ export default function ExternalLinkModal({ onClose }: { onClose: () => void }) 
   const url = `https://escheduler.msunaawan.edu.ph/ext/${slug}`
   const exp = addDays(days)
 
-  const pick = (name: string) => { setDept(name); setEmail(PARTNER_DEPTS.find((p) => p.name === name)?.email ?? ''); setErr('') }
+  const pick = (name: string) => { setDept(name); setEmail(c.partners.find((p) => p.name === name)?.email ?? ''); setErr('') }
   const send = () => {
     if (!emailOk(email)) return setErr('Enter a verified @msunaawan.edu.ph coordinator email before sending.')
     c.sendLink({ dept: dept.replace(/^Department of /, '').replace(/ \(.*/, ''), email, version: vLabel, access, expires: fmtLong(exp), url })
@@ -38,7 +38,7 @@ export default function ExternalLinkModal({ onClose }: { onClose: () => void }) 
     <Modal title="Send External Coordination Link" subtitle="Share a read-only schedule view with partner departments" onClose={onClose} width="max-w-xl">
       <div className="space-y-4 text-sm">
         <label className="block text-xs font-bold">1. Partner Department / Recipient
-          <select className={`${inputCls} mt-1`} value={dept} onChange={(e) => pick(e.target.value)}>{PARTNER_DEPTS.map((p) => <option key={p.name}>{p.name}</option>)}</select></label>
+          <select className={`${inputCls} mt-1`} value={dept} onChange={(e) => pick(e.target.value)}>{c.partners.map((p) => <option key={p.name}>{p.name}</option>)}</select></label>
         <label className="block text-xs font-bold">Department Coordinator Email
           <div className="relative mt-1"><input className={`${inputCls} ${err ? 'border-red-400' : emailOk(email) ? 'border-green-500' : ''}`} value={email} onChange={(e) => { setEmail(e.target.value); setErr('') }} />
             {emailOk(email) && <span className="absolute right-3 top-2.5 rounded-full bg-green-100 px-2 py-0.5 text-[10px] text-green-800">✓ Verified</span>}</div></label>

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { BASE_UNITS, dayPattern, fmtRange } from '../data'
+import { dayPattern, fmtRange } from '../data'
 import { useChair } from '../useChair'
 import type { Instructor } from '../types'
 import { AmberBtn, Banner, Card, Modal, OutlineBtn, Pager, Pill } from '../ui'
@@ -34,7 +34,7 @@ export default function LoadOverview({ goTo }: { goTo: (t: 'assign' | 'ftl') => 
           <tbody>
             {rows.map((i) => {
               const u = c.unitsOf(i.id), st = loadStatus(u, i.maxUnits), waived = !!c.waivers[i.id] && u > i.maxUnits
-              const subj = c.sections.filter((s) => s.instructorId === i.id).length + Math.round((BASE_UNITS[i.id] ?? 0) / 3)
+              const subj = c.sections.filter((s) => s.instructorId === i.id).length + Math.round((c.baseUnits[i.id] ?? 0) / 3)
               return (
                 <tr key={i.id} className={`border-t border-slate-100 ${st.tone === 'red' && !waived ? 'bg-red-50' : ''}`}>
                   <td className="px-4 py-3.5 font-bold">{i.name}</td><td className="text-slate-600">{i.role}</td>
@@ -63,7 +63,7 @@ function LoadsModal({ ins, onClose }: { ins: Instructor; onClose: () => void }) 
   const u = c.unitsOf(ins.id)
   const over = u > ins.maxUnits
   const mine = c.sections.filter((s) => s.instructorId === ins.id)
-  const base = BASE_UNITS[ins.id] ?? 0
+  const base = c.baseUnits[ins.id] ?? 0
   const excess = [...mine].sort((a, b) => b.start - a.start)[0]
 
   return (
