@@ -14,6 +14,7 @@ export const navByRole: Record<Role, NavItem[]> = {
     { label: 'Faculty & sections', path: '/chairperson/faculty' },
     { label: 'Rooms', path: '/chairperson/rooms' },
     { label: 'Prospectus', path: '/chairperson/prospectus' },
+    { label: 'Override Requests', path: '/chairperson/override-requests' },
     { label: 'Notifications', path: '/chairperson/notifications', badge: 2 },
   ],
   dean: [
@@ -45,7 +46,7 @@ export const profilePath: Record<Role, string> = {
 export const accessNote: Record<Role, { title: string; text: string }> = {
   chairperson: {
     title: 'Chairperson access',
-    text: 'Manage, generate and publish schedules. Submit FTL separately.',
+    text: 'Manage, generate and publish schedules. Review Dean override requests.',
   },
   dean: {
     title: 'Dean access',
