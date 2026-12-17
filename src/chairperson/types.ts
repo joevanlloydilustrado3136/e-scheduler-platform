@@ -2,6 +2,7 @@ export type Day = 'Mon' | 'Tue' | 'Wed' | 'Thu' | 'Fri' | 'Sat'
 
 export interface Instructor {
   id: string
+  dept: 'DIT' | 'DABM' | 'DHM' | 'ALL'   // ALL = shared (GE / Math)
   name: string
   role: string
   maxUnits: number
@@ -19,6 +20,7 @@ export interface Section {
   code: string
   title: string
   block: string        // e.g. "BSIT 2A"
+  dept: 'DIT' | 'DABM' | 'DHM'
   year: number
   units: number
   days: Day[]

@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { INSTRUCTORS, ROOMS } from '../data'
+import { ROOMS } from '../data'
 import { useChair } from '../useChair'
 import type { Conflict } from '../types'
 import { AmberBtn, Banner, Card, Modal, OutlineBtn, PrimaryBtn } from '../ui'
@@ -49,7 +49,7 @@ export default function ConflictInspector() {
       )}
       <Card className="h-fit p-5 text-sm">
         <div className="mb-3 font-extrabold">Audit Coverage</div>
-        {[['Sections checked', `${c.sections.length} / ${c.sections.length} sections`], ['Faculty loads audited', `${INSTRUCTORS.length} faculty (${INSTRUCTORS.reduce((a, i) => a + c.unitsOf(i.id), 0)} units)`], ['Rooms & labs verified', `${ROOMS.length} spaces`]].map(([k, v]) => (
+        {[['Sections checked', `${c.sections.length} / ${c.sections.length} sections`], ['Faculty loads audited', `${c.instructors.length} faculty (${c.instructors.reduce((a, i) => a + c.unitsOf(i.id), 0)} units)`], ['Rooms & labs verified', `${ROOMS.length} spaces`]].map(([k, v]) => (
           <div key={k} className="mb-2 flex justify-between text-xs"><span className="text-slate-500">{k}</span><b>{v}</b></div>))}
         <div className="flex justify-between border-t border-slate-100 pt-2 text-xs font-bold"><span>Active conflicts</span><span className={n ? 'text-red-600' : 'text-green-700'}>{n} issue{n === 1 ? '' : 's'}{crit ? ` (${crit} critical)` : ''}</span></div>
         <div className="mt-1 flex justify-between text-xs"><span className="text-slate-500">Hard conflicts (block publishing)</span><b className={c.hardConflicts.length ? 'text-red-600' : 'text-green-700'}>{c.hardConflicts.length}</b></div>

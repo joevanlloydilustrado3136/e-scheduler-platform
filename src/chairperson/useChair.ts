@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import type { DeptConfig } from './departments'
 import type { AuditEntry, Conflict, Instructor, Section, Unplaced } from './types'
 
 export interface ExternalLink {
@@ -9,6 +10,7 @@ export type Result = { ok: boolean; message?: string }
 export interface ChairCtx {
   sections: Section[]
   instructors: Instructor[]
+  department: DeptConfig               // the signed-in chairperson's department (blocks, program, name)
   conflicts: Conflict[]
   hardConflicts: Conflict[]            // block finalization/publication (SRS FR-27)
   unplaced: Unplaced[]                 // classes the last generation could not place (SRS FR-21)
