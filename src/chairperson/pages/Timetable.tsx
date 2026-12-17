@@ -323,17 +323,19 @@ export default function Timetable() {
         <Card className="flex items-center justify-between p-4">
           <div>
             <div className="text-sm font-extrabold text-[#14224f]">
-              Draft v{c.draftVersion} is{' '}
-              {c.hardConflicts.length ? 'not ready' : 'ready'} to publish.
+              {c.canPublish ? `Draft v${c.draftVersion} is ${c.hardConflicts.length ? 'not ready' : 'ready'} to publish.` : 'Temporary Dean scheduling access'}
             </div>
             <div className="text-xs text-slate-500">
-              Faculty can preview this draft; students see published v
-              {c.published.version} only. You can publish before FTL review.
+              {c.canPublish
+                ? `Faculty can preview this draft; students see published v${c.published.version} only. You can publish before FTL review.`
+                : 'You may edit assignments, generate drafts and resolve conflicts. Only the Chairperson can publish the schedule.'}
             </div>
           </div>
-          <PrimaryBtn type="button" onClick={() => setPubOpen(true)}>
-            Publish schedule
-          </PrimaryBtn>
+          {c.canPublish ? (
+            <PrimaryBtn type="button" onClick={() => setPubOpen(true)}>Publish schedule</PrimaryBtn>
+          ) : (
+            <span className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900">Publication restricted</span>
+          )}
         </Card>
 
         <Card className="p-4">
@@ -388,7 +390,7 @@ export default function Timetable() {
 
       {linkOpen && <ExternalLinkModal onClose={() => setLinkOpen(false)} />}
 
-      {pubOpen && (
+      {pubOpen && c.canPublish && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
           onClick={() => setPubOpen(false)}

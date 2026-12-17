@@ -3,6 +3,7 @@ import type { Role } from '../types'
 export interface Note {
   id: string
   role: Role
+  department?: string
   kind: string
   title: string
   detail: string

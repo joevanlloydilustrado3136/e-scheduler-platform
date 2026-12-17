@@ -22,6 +22,7 @@ import Welcome from './pages/Welcome'
 import type { Role } from './types'
 import { chairpersonRoutes } from './routes/chairpersonRoutes'
 import { chairpersonSupportRoutes } from './routes/chairpersonSupportRoutes'
+import OverrideScheduling from './dean/pages/OverrideScheduling'
 
 const roles: Role[] = ['chairperson', 'dean', 'faculty', 'student']
 
@@ -86,6 +87,7 @@ export default function App() {
                 <>
                   <Route path={`${deanPaths.pending}/:ref`} element={<ReviewPage />} />
                   <Route path={`${deanPaths.completed}/:ref`} element={<ReviewPage />} />
+                  <Route path="/dean/override-scheduling/:requestId" element={<OverrideScheduling />} />
                 </>
               )}
               <Route path={profilePath[role]} element={<ProfileSettings />} />

@@ -36,7 +36,7 @@ function Sidebar({ user, onNavigate }: { user: User; onNavigate: () => void }) {
       <p className="mt-2 px-[22px] text-[9.5px] font-bold tracking-wide text-blue-300">WORKSPACE</p>
       <ul className="mt-3 space-y-2 px-3.5">
         {items.map((item) => {
-          const count = item.label === 'Notifications' ? unread(user.role) : 0
+          const count = item.label === 'Notifications' ? unread(user.role, user.department) : 0
           return (
             <li key={item.path}>
               <NavLink

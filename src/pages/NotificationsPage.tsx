@@ -26,8 +26,8 @@ export default function NotificationsPage() {
 
   if (!user) return null
 
-  const all = list(user.role)
-  const count = unread(user.role)
+  const all = list(user.role, user.department)
+  const count = unread(user.role, user.department)
   const shown = tab === 'unread' ? all.filter((n) => n.isUnread) : all
 
   return (
@@ -39,7 +39,7 @@ export default function NotificationsPage() {
         </div>
         <button
           type="button"
-          onClick={() => markAllRead(user.role)}
+          onClick={() => markAllRead(user.role, user.department)}
           disabled={count === 0}
           className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-blue-950 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
         >
