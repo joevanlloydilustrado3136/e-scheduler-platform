@@ -1,3 +1,4 @@
+
 /* eslint-disable react-refresh/only-export-components */
 
 import {
@@ -31,6 +32,7 @@ interface NotificationsCtx {
 
 const STORAGE_KEY = 'escheduler:v1:notifications'
 const READ_KEY = 'escheduler:v1:notifications-read'
+const UPDATE_EVENT = 'escheduler:notifications-updated'
 
 const NotificationsContext = createContext<NotificationsCtx | null>(null)
 
@@ -52,6 +54,22 @@ function loadReadIds(): string[] {
   }
 }
 
+function normalizeDepartment(value?: string) {
+  return value?.trim().toLowerCase().replace(/\s+/g, ' ') ?? ''
+}
+
+function departmentMatches(
+  noteDepartment?: string,
+  userDepartment?: string,
+) {
+  if (!noteDepartment || !userDepartment) return true
+
+  return (
+    normalizeDepartment(noteDepartment) ===
+    normalizeDepartment(userDepartment)
+  )
+}
+
 export function NotificationsProvider({
   children,
 }: {
@@ -70,20 +88,28 @@ export function NotificationsProvider({
     }
 
     window.addEventListener('storage', sync)
-    window.addEventListener('escheduler:notifications-updated', sync)
+    window.addEventListener(UPDATE_EVENT, sync)
 
     return () => {
       window.removeEventListener('storage', sync)
-      window.removeEventListener('escheduler:notifications-updated', sync)
+      window.removeEventListener(UPDATE_EVENT, sync)
     }
   }, [])
 
   useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(extra))
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(extra))
+    } catch {
+      // Storage blocked or full.
+    }
   }, [extra])
 
   useEffect(() => {
-    localStorage.setItem(READ_KEY, JSON.stringify([...readIds]))
+    try {
+      localStorage.setItem(READ_KEY, JSON.stringify([...readIds]))
+    } catch {
+      // Storage blocked or full.
+    }
   }, [readIds])
 
   const value = useMemo<NotificationsCtx>(() => {
@@ -95,9 +121,7 @@ export function NotificationsProvider({
       department?: string,
     ) =>
       note.role === role &&
-      (!note.department ||
-        !department ||
-        note.department === department)
+      departmentMatches(note.department, department)
 
     const isUnread = (note: Note) =>
       note.unread && !readIds.has(note.id)
@@ -117,19 +141,40 @@ export function NotificationsProvider({
             matches(note, role, department) && isUnread(note),
         ).length,
 
-      markRead: (id) =>
-        setReadIds((previous) => new Set(previous).add(id)),
+      markRead: (id) => {
+        setReadIds((previous) => {
+          const next = new Set(previous)
+          next.add(id)
 
-      markAllRead: (role, department) =>
+          try {
+            localStorage.setItem(READ_KEY, JSON.stringify([...next]))
+          } catch {
+            // Storage blocked or full.
+          }
+
+          return next
+        })
+      },
+
+      markAllRead: (role, department) => {
+        const matching = all
+          .filter((note) => matches(note, role, department))
+          .map((note) => note.id)
+
         setReadIds((previous) => {
           const next = new Set(previous)
 
-          all
-            .filter((note) => matches(note, role, department))
-            .forEach((note) => next.add(note.id))
+          matching.forEach((id) => next.add(id))
+
+          try {
+            localStorage.setItem(READ_KEY, JSON.stringify([...next]))
+          } catch {
+            // Storage blocked or full.
+          }
 
           return next
-        }),
+        })
+      },
 
       push: (note) => {
         const created: Note = {
@@ -141,7 +186,21 @@ export function NotificationsProvider({
           unread: true,
         }
 
-        setExtra((previous) => [created, ...previous])
+        // Save immediately so the notification is available
+        // even when the Chairperson opens the account later.
+        const current = loadNotes()
+        const next = [created, ...current]
+
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(next))
+        } catch {
+          // Storage blocked or full.
+        }
+
+        setExtra(next)
+
+        // Refresh other notification views in this browser tab.
+        window.dispatchEvent(new Event(UPDATE_EVENT))
       },
     }
   }, [readIds, extra])

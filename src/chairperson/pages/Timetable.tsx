@@ -323,18 +323,18 @@ export default function Timetable() {
         <Card className="flex items-center justify-between p-4">
           <div>
             <div className="text-sm font-extrabold text-[#14224f]">
-              {c.canPublish ? `Draft v${c.draftVersion} is ${c.hardConflicts.length ? 'not ready' : 'ready'} to publish.` : 'Temporary Dean scheduling access'}
+              {c.canPublish ? (c.actorLabel.toLowerCase().includes('dean') ? `Draft v${c.draftVersion} is ${c.hardConflicts.length ? 'not ready' : 'ready'} for emergency publication.` : `Draft v${c.draftVersion} is ${c.hardConflicts.length ? 'not ready' : 'ready'} to publish.`) : 'Direct Dean scheduling access'}
             </div>
             <div className="text-xs text-slate-500">
               {c.canPublish
-                ? `Faculty can preview this draft; students see published v${c.published.version} only. You can publish before FTL review.`
-                : 'You may edit assignments, generate drafts and resolve conflicts. Only the Chairperson can publish the schedule.'}
+                ? (c.actorLabel.toLowerCase().includes('dean') ? `Emergency publication is enabled because the Chairperson is marked unavailable. Students and faculty will see the published version in this browser's shared schedule data.` : `Faculty can preview this draft; students see published v${c.published.version} only. You can publish before FTL review.`)
+                : 'You may edit assignments, generate drafts and resolve conflicts. Emergency publication is disabled until the Chairperson is marked unavailable.'}
             </div>
           </div>
           {c.canPublish ? (
-            <PrimaryBtn type="button" onClick={() => setPubOpen(true)}>Publish schedule</PrimaryBtn>
+            <PrimaryBtn type="button" onClick={() => setPubOpen(true)}>{c.actorLabel.toLowerCase().includes('dean') ? 'Emergency Publish' : 'Publish schedule'}</PrimaryBtn>
           ) : (
-            <span className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900">Publication restricted</span>
+            <span className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900">Emergency publication locked</span>
           )}
         </Card>
 
@@ -402,12 +402,10 @@ export default function Timetable() {
             aria-modal="true"
           >
             <h2 className="text-lg font-extrabold text-[#14224f]">
-              Publish draft v{c.draftVersion}?
+              {c.actorLabel.toLowerCase().includes('dean') ? 'Emergency-publish' : 'Publish'} draft v{c.draftVersion}?
             </h2>
             <p className="mt-2 text-sm text-slate-600">
-              The schedule will be finalized and made visible to students and
-              faculty, replacing published v{c.published.version}. FTL approval
-              is not required to publish.
+              The schedule will be finalized and made visible as published v{c.draftVersion}, replacing v{c.published.version}. {c.actorLabel.toLowerCase().includes('dean') ? 'This is an emergency publication because the Chairperson is marked unavailable.' : 'FTL approval is not required to publish.'}
             </p>
 
             {c.hardConflicts.length > 0 && (
@@ -434,7 +432,7 @@ export default function Timetable() {
                 Cancel
               </OutlineBtn>
               <PrimaryBtn type="button" onClick={publish}>
-                Confirm &amp; Publish
+                {c.actorLabel.toLowerCase().includes('dean') ? 'Confirm Emergency Publish' : 'Confirm & Publish'}
               </PrimaryBtn>
             </div>
           </div>

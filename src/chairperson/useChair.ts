@@ -32,7 +32,9 @@ export interface ChairCtx {
   chairName: string
 
   canPublish: boolean
+  canEmergencyPublish: boolean
   actorLabel: string
+  overrideReason: string
 
   defaultBlock: string
   sections: Section[]
@@ -90,6 +92,7 @@ export interface ChairCtx {
   resolveAll: () => Result
   generate: () => Result
   publish: () => Result
+  emergencyPublish: () => Result
 
   sendLink: (
     link: Omit<ExternalLink, 'id' | 'sentAt'>,

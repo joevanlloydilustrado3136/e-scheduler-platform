@@ -48,13 +48,17 @@ export function ChairProvider({
   dept,
   chairName,
   canPublish = true,
+  canEmergencyPublish = false,
   actorLabel,
+  overrideReason = '',
 }: {
   children: ReactNode
   dept: string
   chairName: string
   canPublish?: boolean
+  canEmergencyPublish?: boolean
   actorLabel?: string
+  overrideReason?: string
 }) {
   const d = DEPARTMENTS[dept] ?? DEPARTMENTS.DIT
   const { push } = useNotifications()
@@ -97,6 +101,7 @@ export function ChairProvider({
   const value = useMemo<ChairCtx>(() => {
     const ACTOR = actorLabel ?? `${chairName} (Chairperson)`
     const isDeanPublishing = ACTOR.toLowerCase().includes('dean')
+    const deanReason = overrideReason.trim()
 
     const insName = (id: string | null) =>
       d.instructors.find((i) => i.id === id)?.name ?? 'Unassigned'
@@ -162,7 +167,28 @@ export function ChairProvider({
       setSections(next)
       setGeneratedAt(now())
       log(title, detail, tag)
-      record(action, oldValue, newValue)
+      record(
+        action,
+        oldValue,
+        isDeanPublishing && deanReason
+          ? `${newValue} · Reason: ${deanReason}`
+          : newValue,
+      )
+
+      if (isDeanPublishing) {
+        push({
+          role: 'chairperson',
+          department: d.code,
+          kind: 'DEAN SCHEDULE OVERRIDE',
+          tone: 'amber',
+          title: `The Dean directly modified the ${d.code} schedule`,
+          detail: `${ACTOR} modified a schedule entry. Previous: ${oldValue}. Updated: ${newValue}. Reason provided by Dean: "${deanReason || 'No reason provided'}".`,
+          link: {
+            label: 'Review schedule and audit history →',
+            to: '/chairperson/scheduling',
+          },
+        })
+      }
     }
 
     const validate = (
@@ -262,7 +288,9 @@ export function ChairProvider({
       deptName: d.name,
       chairName,
       canPublish,
+      canEmergencyPublish,
       actorLabel: ACTOR,
+      overrideReason: deanReason,
       defaultBlock: d.defaultBlock,
       rooms: d.rooms,
       baseUnits: d.baseUnits,
@@ -512,6 +540,73 @@ export function ChairProvider({
         }
       },
 
+      emergencyPublish: () => {
+        if (!canEmergencyPublish || !isDeanPublishing) {
+          return {
+            ok: false,
+            message:
+              'Emergency publication is available only to the Dean when the Department Chairperson is officially unavailable.',
+          }
+        }
+
+        if (deanReason.length < 10) {
+          return {
+            ok: false,
+            message:
+              'Enter an emergency justification of at least 10 characters before publishing.',
+          }
+        }
+
+        if (hardConflicts.length) {
+          return {
+            ok: false,
+            message: `Cannot emergency-publish: ${hardConflicts.length} unresolved hard conflict${hardConflicts.length > 1 ? 's' : ''}. Resolve them first.`,
+          }
+        }
+
+        const versionBeingPublished = draftVersion
+        setPublished({
+          version: versionBeingPublished,
+          since: new Date().toLocaleDateString('en-US', {
+            day: 'numeric',
+            month: 'short',
+          }),
+        })
+        setDraftVersion(versionBeingPublished + 1)
+        setFtl((f) => ({
+          ...f,
+          version: versionBeingPublished + 1,
+        }))
+
+        log(
+          `Emergency schedule v${versionBeingPublished} published by Dean`,
+          `${d.name} timetable emergency-published. Reason: ${deanReason}`,
+          'Emergency Published',
+        )
+        record(
+          `Dean emergency-published schedule v${versionBeingPublished}`,
+          `Previously published v${published.version}`,
+          `Emergency published v${versionBeingPublished}. Reason: ${deanReason}`,
+        )
+        push({
+          role: 'chairperson',
+          department: d.code,
+          kind: 'DEAN EMERGENCY PUBLICATION',
+          tone: 'amber',
+          title: `The Dean emergency-published the ${d.code} timetable`,
+          detail: `${ACTOR} emergency-published schedule version ${versionBeingPublished} for ${d.name}. Reason provided by Dean: "${deanReason}". Please review the timetable and audit history.`,
+          link: {
+            label: 'Review schedule and audit history →',
+            to: '/chairperson/scheduling',
+          },
+        })
+
+        return {
+          ok: true,
+          message: `Schedule v${versionBeingPublished} was emergency-published. The Chairperson was notified.`,
+        }
+      },
+
       sendLink: (l) => {
         setLinks((p) => [
           { ...l, id: `l${Date.now()}`, sentAt: now() },
@@ -618,7 +713,9 @@ export function ChairProvider({
     d,
     chairName,
     canPublish,
+    canEmergencyPublish,
     actorLabel,
+    overrideReason,
     sections,
     waivers,
     published,
