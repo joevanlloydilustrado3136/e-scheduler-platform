@@ -1,13 +1,26 @@
-import { createContext, useContext, useState, type ReactNode } from 'react'
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react'
 import type { Role, User } from '../types'
 import { findByEmail, findById, saveProfile, updatePassword, type ProfilePrefs } from '../data/mockUsers'
 import { roleLabel } from '../lib/roles'
 import { clearPortal } from '../lib/portal'
+import {
+  IDLE_LIMIT_MS,
+  clearActivity,
+  clearTimedOut,
+  flagTimedOut,
+  isSessionExpired,
+  lastActivity,
+  readAttempts,
+  touchActivity,
+  writeAttempts,
+} from '../lib/session'
 
 const KEY = 'escheduler_session'
 const MAX_ATTEMPTS = 5
 const LOCK_MS = 15 * 60 * 1000
-const attempts: Record<string, { count: number; lockedUntil: number }> = {}
+
+// Events that count as user activity for the 30-minute inactivity timeout
+const ACTIVITY_EVENTS = ['mousemove', 'mousedown', 'keydown', 'scroll', 'touchstart', 'click'] as const
 
 type Expected = { role: Role; department?: string }
 type LoginResult = { ok: true; user: User } | { ok: false; error: string }
@@ -25,7 +38,17 @@ const AuthContext = createContext<AuthCtx | null>(null)
 function readSession(): User | null {
   try {
     const id = localStorage.getItem(KEY)
-    return id ? (findById(id) ?? null) : null
+    if (!id) return null
+
+    // A saved session that has been idle for more than 30 minutes is no longer valid
+    if (isSessionExpired()) {
+      localStorage.removeItem(KEY)
+      clearActivity()
+      flagTimedOut()
+      return null
+    }
+
+    return findById(id) ?? null
   } catch {
     return null
   }
@@ -34,9 +57,61 @@ function readSession(): User | null {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(readSession)
 
+  // Ends the session but keeps the chosen portal, so the user lands back on the sign-in form
+  const endSession = useCallback(() => {
+    setUser(null)
+    clearActivity()
+    try {
+      localStorage.removeItem(KEY)
+    } catch {
+      /* storage unavailable */
+    }
+  }, [])
+
+  // Sign the user out after 30 minutes without activity (NFR-S04)
+  useEffect(() => {
+    if (!user) return
+
+    let timer = 0
+    let lastWrite = 0
+
+    function check() {
+      if (isSessionExpired()) {
+        flagTimedOut()
+        endSession()
+      } else {
+        schedule()
+      }
+    }
+
+    function schedule() {
+      window.clearTimeout(timer)
+      const last = lastActivity() ?? Date.now()
+      const wait = Math.max(IDLE_LIMIT_MS - (Date.now() - last), 0) + 100
+      timer = window.setTimeout(check, wait)
+    }
+
+    function onActivity() {
+      const now = Date.now()
+      if (now - lastWrite < 5000) return // save at most once every 5 seconds
+      lastWrite = now
+      touchActivity(now)
+    }
+
+    touchActivity()
+    schedule()
+    ACTIVITY_EVENTS.forEach((name) => window.addEventListener(name, onActivity, { passive: true }))
+
+    return () => {
+      window.clearTimeout(timer)
+      ACTIVITY_EVENTS.forEach((name) => window.removeEventListener(name, onActivity))
+    }
+  }, [user, endSession])
+
   const login = (email: string, password: string, expected?: Expected): LoginResult => {
     const key = email.trim().toLowerCase()
-    const a = attempts[key] ?? { count: 0, lockedUntil: 0 }
+    const all = readAttempts()
+    const a = all[key] ?? { count: 0, lockedUntil: 0 }
 
     if (a.lockedUntil > Date.now()) {
       return { ok: false, error: 'Too many attempts. Account locked for 15 minutes.' }
@@ -49,7 +124,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         a.lockedUntil = Date.now() + LOCK_MS
         a.count = 0
       }
-      attempts[key] = a
+      all[key] = a
+      writeAttempts(all)
       return { ok: false, error: 'Authentication failed. Incorrect password or email.' }
     }
 
@@ -63,7 +139,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    attempts[key] = { count: 0, lockedUntil: 0 }
+    all[key] = { count: 0, lockedUntil: 0 }
+    writeAttempts(all)
+    clearTimedOut()
+    touchActivity()
     setUser(found)
     try {
       localStorage.setItem(KEY, found.id)
@@ -74,13 +153,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   const logout = () => {
-    setUser(null)
+    clearTimedOut()
     clearPortal()
-    try {
-      localStorage.removeItem(KEY)
-    } catch {
-      /* storage unavailable */
-    }
+    endSession()
   }
 
   // Re-read the account so every screen (sidebar, greeting) shows the new values at once

@@ -5,13 +5,16 @@ import { useAuth } from '../context/AuthContext'
 import { findByEmail } from '../data/mockUsers'
 import { afterLoginPath, clearPortal, getPortal } from '../lib/portal'
 import { badgeText, roleLabel } from '../lib/roles'
+import { wasTimedOut } from '../lib/session'
 
 export default function Login() {
   const { user, login } = useAuth()
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-  const [info, setInfo] = useState('')
+  const [info, setInfo] = useState(() =>
+    wasTimedOut() ? 'Your session ended after 30 minutes of inactivity. Please sign in again.' : '',
+  )
 
   const portal = getPortal()
   const matched = findByEmail(email)

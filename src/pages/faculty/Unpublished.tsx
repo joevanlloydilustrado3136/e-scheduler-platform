@@ -1,11 +1,32 @@
 import { useEffect, useState } from 'react'
 import { useAuth } from '../../context/AuthContext'
+import { useNotifications } from '../../context/NotificationsContext'
 import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 import { draftTuesday, gapText, gapsOf, hhmm, type TeachEntry } from '../../data/facultySchedule'
 import { formatTime, toMinutes } from '../../data/studentSchedule'
 
+const remarksKey = (userId: string) => `escheduler:v1:faculty-remarks:${userId}`
+
+function loadRemarks(userId: string): Record<string, string> {
+  try {
+    const raw = localStorage.getItem(remarksKey(userId))
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {}
+  } catch {
+    return {}
+  }
+}
+
+function saveRemarks(userId: string, value: Record<string, string>) {
+  try {
+    localStorage.setItem(remarksKey(userId), JSON.stringify(value))
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 export default function Unpublished() {
   const { user } = useAuth()
+  const { push } = useNotifications()
   const department = (user?.department ?? 'DIT') as ProspectusDepartment
   const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
     () => getCoursesByDepartment(department),
@@ -30,7 +51,7 @@ export default function Unpublished() {
   const gapBefore = (e: TeachEntry) => gaps.find((g) => g.to.id === e.id)
   const bad = gaps.find((g) => !g.ok)
 
-  const [remarks, setRemarks] = useState<Record<string, string>>({})
+  const [remarks, setRemarks] = useState<Record<string, string>>(() => loadRemarks(user?.id ?? 'guest'))
   const [editing, setEditing] = useState<TeachEntry | null>(null)
   const [text, setText] = useState('')
   const [sent, setSent] = useState(false)
@@ -41,7 +62,22 @@ export default function Unpublished() {
   }
   const submit = () => {
     if (!editing || !text.trim()) return
-    setRemarks((prev) => ({ ...prev, [editing.id]: text.trim() }))
+    const remark = text.trim()
+    const next = { ...remarks, [editing.id]: remark }
+    setRemarks(next)
+    saveRemarks(user?.id ?? 'guest', next)
+
+    // Deliver the remark to the Chairperson of the faculty member's department (FR-31)
+    push({
+      role: 'chairperson',
+      department: user?.department,
+      kind: 'FACULTY REMARK',
+      tone: 'amber',
+      title: `Faculty remark on ${editing.code} · ${editing.block}`,
+      detail: `${user?.name ?? 'A faculty member'} · Tuesday ${formatTime(editing.start)} – ${formatTime(editing.end)} · ${editing.room}: “${remark}”`,
+      link: { label: 'Open scheduling →', to: '/chairperson/scheduling' },
+    })
+
     setEditing(null)
     setSent(true)
     window.setTimeout(() => setSent(false), 3000)
