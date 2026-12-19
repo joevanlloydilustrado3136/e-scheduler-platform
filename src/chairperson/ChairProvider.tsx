@@ -1,6 +1,7 @@
 
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNotifications } from '../context/NotificationsContext'
+import { publishSchedule } from '../data/publishedSchedule'
 import {
   detectConflicts,
   isBlockFree,
@@ -500,6 +501,7 @@ export function ChairProvider({
             month: 'short',
           }),
         })
+        publishSchedule(d.code, versionBeingPublished, sections, d.instructors, d.rooms)
 
         setDraftVersion(versionBeingPublished + 1)
         setFtl((f) => ({
@@ -572,6 +574,7 @@ export function ChairProvider({
             month: 'short',
           }),
         })
+        publishSchedule(d.code, versionBeingPublished, sections, d.instructors, d.rooms)
         setDraftVersion(versionBeingPublished + 1)
         setFtl((f) => ({
           ...f,
