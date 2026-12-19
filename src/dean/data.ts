@@ -1,3 +1,5 @@
+import { users } from '../data/mockUsers'
+
 export type FTLStatus = 'Pending' | 'Approved' | 'Declined'
 export type Dept = 'Information Technology' | 'Business Administration' | 'Hospitality Management'
 
@@ -65,8 +67,13 @@ const IT: Dept = 'Information Technology'
 const BA: Dept = 'Business Administration'
 const HM: Dept = 'Hospitality Management'
 
-const chairOf = (d: Dept) =>
-  d === IT ? 'Vivian B. Alfonso' : d === BA ? 'Roberto Navarro' : 'Teresita Domingo'
+// Chairperson names come from the mock accounts so they can never drift from the logins.
+type DeptCode = 'DIT' | 'DABM' | 'DHM'
+
+const chairName = (code: DeptCode) =>
+  users.find((u) => u.role === 'chairperson' && u.department === code)?.name ?? 'Department Chairperson'
+
+const chairOf = (d: Dept) => chairName(d === IT ? 'DIT' : d === BA ? 'DABM' : 'DHM')
 
 const pool: Record<Dept, Subject[]> = {
   [IT]: [
@@ -150,30 +157,30 @@ export const INITIAL_OVERRIDES: OverrideRequest[] = [
   {
     id: 'REQ-2026-019',
     dept: 'BSIT Department',
-    chair: 'Ms. Macasawang',
+    chair: chairName('DIT'),
     status: 'Active',
-    note: 'Chair: Ms. Macasawang · Ends Nov 28, 5:00 PM',
+    note: `Chair: ${chairName('DIT')} · Ends Nov 28, 5:00 PM`,
   },
   {
     id: 'BSHM',
     dept: 'BSHM Department',
-    chair: 'Ms. Estoloso',
+    chair: chairName('DHM'),
     status: 'Normal',
-    note: 'Chair: Ms. Estoloso · Normal Mode',
+    note: `Chair: ${chairName('DHM')} · Normal Mode`,
   },
 ]
 
 export const OVERRIDE_DEPTS: Record<string, { chair: string; scope: string }> = {
   'BSBA (Business Administration)': {
-    chair: 'Ms. Pontioso (BSBA)',
+    chair: `${chairName('DABM')} (DABM)`,
     scope: 'BSBA 1A – 4B (All 14 blocks · Room & Time Slot Adjustments)',
   },
   'BSIT (Information Technology)': {
-    chair: 'Ms. Macasawang (BSIT)',
+    chair: `${chairName('DIT')} (DIT)`,
     scope: 'BSIT 1A – 4B (All 16 blocks · Room & Time Slot Adjustments)',
   },
   'BSHM (Hospitality Management)': {
-    chair: 'Ms. Estoloso (BSHM)',
+    chair: `${chairName('DHM')} (DHM)`,
     scope: 'BSHM 1A – 4A (All 8 blocks · Room & Time Slot Adjustments)',
   },
 }
