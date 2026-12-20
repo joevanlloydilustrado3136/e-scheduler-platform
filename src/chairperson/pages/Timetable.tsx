@@ -304,7 +304,7 @@ export default function Timetable() {
           </div>
         </Card>
 
-        {msg && (
+                {msg && (
           <Banner tone={msg.ok ? 'green' : 'red'}>
             {msg.ok ? '✓' : '⚠'} {msg.text}
           </Banner>
@@ -389,10 +389,14 @@ export default function Timetable() {
             Draft v{c.draftVersion} · {c.instructors.length} faculty
           </div>
           <div className="my-2">
-            <Pill tone={c.ftl.status === 'pending_dean' ? 'amber' : 'slate'}>
+            <Pill tone={c.ftl.status === 'pending_dean' ? 'amber' : c.ftl.status === 'approved' ? 'green' : c.ftl.status === 'declined' ? 'red' : 'slate'}>
               {c.ftl.status === 'pending_dean'
                 ? 'Pending dean review'
-                : 'Not submitted'}
+                : c.ftl.status === 'approved'
+                  ? 'Approved by Dean'
+                  : c.ftl.status === 'declined'
+                    ? 'Declined by Dean'
+                    : 'Not submitted'}
             </Pill>
           </div>
           <div className="mb-2 text-[11px] text-slate-500">

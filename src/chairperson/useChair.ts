@@ -64,10 +64,17 @@ export interface ChairCtx {
   generatedAt: string
 
   ftl: {
-    status: 'not_submitted' | 'pending_dean'
+    status: 'not_submitted' | 'pending_dean' | 'approved' | 'declined'
     version: number
     submittedAt?: string
+    remarks?: string
+    total?: number
+    approved?: number
+    declined?: number
   }
+
+  /** Per-faculty FTL status for the most recent submitted packet. */
+  ftlItems: { faculty: string; status: 'Pending' | 'Approved' | 'Declined'; remarks?: string }[]
 
   links: ExternalLink[]
 

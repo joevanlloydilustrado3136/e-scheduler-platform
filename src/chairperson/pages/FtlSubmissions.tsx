@@ -12,20 +12,25 @@ export default function FtlSubmissions() {
   const [preview, setPreview] = useState<Instructor | null>(null)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const alerts = c.overloadAlerts.map((a) => a.id)
-  const submitted = c.ftl.status === 'pending_dean'
+  const status = c.ftl.status
+  const submitted = status === 'pending_dean' || status === 'approved'
+  const itemFor = (name: string) => c.ftlItems.find((x) => x.faculty === name)
+  const withClasses = c.instructors.filter((i) => c.sections.some((s) => s.instructorId === i.id)).length
   const pages = Math.ceil(c.instructors.length / PER)
   const rows = c.instructors.slice((page - 1) * PER, page * PER)
   const ready = c.instructors.filter((i) => !alerts.includes(i.id)).length
 
   return (
     <>
-      {submitted ? <Banner tone="amber">FTL packet v{c.ftl.version} was submitted to the Dean at {c.ftl.submittedAt}. Review is separate from schedule publication.</Banner>
+      {status === 'pending_dean' ? <Banner tone="amber">FTL packet v{c.ftl.version} was submitted to the Dean at {c.ftl.submittedAt}. Review is separate from schedule publication.</Banner>
+        : status === 'approved' ? <Banner tone="green">✓ FTL packet v{c.ftl.version} was approved by the Dean ({c.ftl.approved} of {c.ftl.total} FTLs). Schedule publication remains with you.</Banner>
+        : status === 'declined' ? <Banner tone="red">⚠ The Dean declined {c.ftl.declined} FTL(s) in packet v{c.ftl.version}.{c.ftl.remarks ? ` Dean remarks: “${c.ftl.remarks}”` : ''} Fix the issues, then resubmit.</Banner>
         : alerts.length ? <Banner tone="red" right={`${ready} / ${c.instructors.length} FTLs Ready`}>⚠ {alerts.length} FTL(s) need fixes before compiling (overload alerts).</Banner>
-        : <Banner tone="green" right={`${ready} / ${c.instructors.length} FTLs Ready`}>✓ {c.instructors.length} individual FTL forms generated from the finalized schedule and ready to compile into 1 packet for the Dean.</Banner>}
+        : <Banner tone="green" right={`${ready} / ${c.instructors.length} FTLs Ready`}>✓ {withClasses} individual FTL forms generated from the finalized schedule and ready to compile into 1 packet for the Dean.</Banner>}
       {msg && <div className="mt-3"><Banner tone={msg.ok ? 'green' : 'red'}>{msg.text}</Banner></div>}
       <div className="mt-3 flex justify-end">
         <PrimaryBtn disabled={submitted} onClick={() => { const r = c.submitPacket(); setMsg({ ok: r.ok, text: r.message ?? '' }) }}>
-          {submitted ? 'Packet submitted ✓' : alerts.length ? `FTL Submissions (Fix ${alerts.length} Alert${alerts.length > 1 ? 's' : ''})` : `Compile & Submit ${c.instructors.length} FTLs as 1 Packet →`}</PrimaryBtn>
+          {status === 'pending_dean' ? 'Packet submitted ✓' : status === 'approved' ? 'Approved by Dean ✓' : status === 'declined' ? `Fix & Resubmit ${withClasses} FTLs →` : alerts.length ? `FTL Submissions (Fix ${alerts.length} Alert${alerts.length > 1 ? 's' : ''})` : `Compile & Submit ${withClasses} FTLs as 1 Packet →`}</PrimaryBtn>
       </div>
       <Card className="mt-3 p-5">
         <table className="w-full text-left text-sm">
@@ -36,7 +41,7 @@ export default function FtlSubmissions() {
               return (
                 <tr key={i.id} className="border-t border-slate-100">
                   <td className="px-4 py-3.5 font-bold">{i.name}</td><td className="text-slate-600">{i.role}</td><td className="font-bold">{c.unitsOf(i.id)} / {i.maxUnits} units</td>
-                  <td><Pill tone={submitted ? 'amber' : bad ? 'red' : 'green'}>{submitted ? 'Pending dean review' : bad ? 'Fix overload' : 'Ready for Dean'}</Pill></td>
+                  <td>{itemFor(i.name) ? <Pill tone={itemFor(i.name)!.status === 'Approved' ? 'green' : itemFor(i.name)!.status === 'Declined' ? 'red' : 'amber'}>{itemFor(i.name)!.status === 'Approved' ? 'Approved by Dean' : itemFor(i.name)!.status === 'Declined' ? 'Declined by Dean' : 'Pending dean review'}</Pill> : <Pill tone={bad ? 'red' : 'green'}>{bad ? 'Fix overload' : 'Ready for Dean'}</Pill>}</td>
                   <td className="text-center"><OutlineBtn className="!px-4 !py-1.5 !text-xs" onClick={() => setPreview(i)}>Preview FTL ›</OutlineBtn></td>
                 </tr>
               )

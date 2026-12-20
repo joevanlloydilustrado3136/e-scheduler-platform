@@ -2,14 +2,23 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { DeanCtx as C, type Ctx } from './useDean'
 import { BASELINE, INITIAL_FTLS, INITIAL_OVERRIDES, TERM, type OverrideRequest } from './data'
 import { readOverrideRequests, saveOverrideRequest } from './overrideStore'
+import { useNotifications } from '../context/NotificationsContext'
+import { decideStoredFtl, readStoredFtls, subscribeToStoredFtls } from '../data/ftlStore'
 
 export function DeanProvider({ children }: { children: ReactNode }) {
-  const [ftls, setFtls] = useState(INITIAL_FTLS)
+  const { push } = useNotifications()
+  const [seedFtls, setSeedFtls] = useState(INITIAL_FTLS)
+  const [stored, setStored] = useState(readStoredFtls)
   const [overrides, setOverrides] = useState<OverrideRequest[]>(() => {
     const saved = readOverrideRequests()
     return saved.length ? saved : INITIAL_OVERRIDES
   })
   const [term, setTerm] = useState({ ay: TERM.ayRaw, sem: TERM.sem })
+
+  // FTLs submitted by Chairpersons arrive through the shared store.
+  useEffect(() => subscribeToStoredFtls(() => setStored(readStoredFtls())), [])
+
+  const ftls = useMemo(() => [...stored, ...seedFtls], [stored, seedFtls])
 
   useEffect(() => {
     const sync = () => setOverrides(readOverrideRequests())
@@ -33,10 +42,32 @@ export function DeanProvider({ children }: { children: ReactNode }) {
       total: BASELINE.total + ftls.length,
     }
 
-    const decide = (ref: string, status: 'Approved' | 'Declined', remarks?: string) =>
-      setFtls((previous) => previous.map((item) => item.ref === ref
-        ? { ...item, status, remarks: remarks || item.remarks, decidedAt: new Date().toISOString() }
-        : item))
+    const decide = (ref: string, status: 'Approved' | 'Declined', remarks?: string) => {
+      const submitted = stored.find((item) => item.ref === ref)
+
+      if (!submitted) {
+        setSeedFtls((previous) => previous.map((item) => item.ref === ref
+          ? { ...item, status, remarks: remarks || item.remarks, decidedAt: new Date().toISOString() }
+          : item))
+        return
+      }
+
+      // Submitted by a real Chairperson: save the decision and notify them.
+      decideStoredFtl(ref, status, remarks)
+      push({
+        role: 'chairperson',
+        department: submitted.deptCode,
+        kind: 'FTL',
+        tone: status === 'Approved' ? 'green' : 'red',
+        title: `${submitted.ref} (${submitted.faculty}) was ${status.toLowerCase()} by the Dean`,
+        detail: remarks?.trim()
+          ? `Dean remarks: “${remarks.trim()}”`
+          : status === 'Approved'
+            ? 'Dean endorsement recorded. Schedule publication remains with you.'
+            : 'Returned for revision.',
+        link: { label: 'Open Teaching loads →', to: '/chairperson/teaching-loads' },
+      })
+    }
 
     return {
       ftls,
@@ -63,7 +94,7 @@ export function DeanProvider({ children }: { children: ReactNode }) {
       term,
       setTerm,
     }
-  }, [ftls, overrides, term])
+  }, [ftls, stored, overrides, term, push])
 
   return <C.Provider value={value}>{children}</C.Provider>
 }

@@ -11,9 +11,16 @@ import {
   resolveConflict,
   unitsOf as unitsFn,
 } from './conflicts'
-import { fmtRange } from './data'
+import { dayPattern, fmt24, fmtRange } from './data'
 import { getDepartmentData } from './departments'
 import { subscribeToFacultyUpdates } from '../data/facultyDirectory'
+import {
+  packetStatusFor,
+  readStoredFtls,
+  submitFtlPacket,
+  subscribeToStoredFtls,
+} from '../data/ftlStore'
+import type { Dept } from '../dean/data'
 import { subscribeToProspectusUpdates } from '../data/prospectus'
 import { subscribeToRoomUpdates } from '../data/rooms'
 import { subscribeToSectionUpdates } from '../data/sections'
@@ -81,6 +88,14 @@ export function ChairProvider({
 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const d = useMemo(() => getDepartmentData(dept), [dept, rev])
+
+  // FTLs submitted to the Dean, shared with the Dean portal.
+  const [storedFtls, setStoredFtls] = useState(readStoredFtls)
+
+  useEffect(
+    () => subscribeToStoredFtls(() => setStoredFtls(readStoredFtls())),
+    [],
+  )
   const { push } = useNotifications()
 
   const k = (name: string) => `escheduler:v1:chair:${dept}:${name}`
@@ -120,6 +135,23 @@ export function ChairProvider({
   ])
 
   const value = useMemo<ChairCtx>(() => {
+    const packet = packetStatusFor(storedFtls, d.code)
+
+    const ftlView: ChairCtx['ftl'] = packet
+      ? {
+          status: packet.status,
+          version: packet.version,
+          submittedAt: new Date(packet.submittedAt).toLocaleTimeString('en-US', {
+            hour: 'numeric',
+            minute: '2-digit',
+          }),
+          remarks: packet.remarks,
+          total: packet.total,
+          approved: packet.approved,
+          declined: packet.declined,
+        }
+      : ftl
+
     const ACTOR = actorLabel ?? `${chairName} (Chairperson)`
     const isDeanPublishing = ACTOR.toLowerCase().includes('dean')
     const deanReason = overrideReason.trim()
@@ -365,7 +397,8 @@ export function ChairProvider({
       published,
       draftVersion,
       generatedAt,
-      ftl,
+      ftl: ftlView,
+      ftlItems: packet?.items ?? [],
       links,
       updates,
 
@@ -851,6 +884,20 @@ export function ChairProvider({
       },
 
       submitPacket: () => {
+        if (packet?.status === 'pending_dean') {
+          return {
+            ok: false,
+            message: 'An FTL packet is already pending Dean review.',
+          }
+        }
+
+        if (packet?.status === 'approved') {
+          return {
+            ok: false,
+            message: `FTL packet v${packet.version} was already approved by the Dean.`,
+          }
+        }
+
         if (overloadAlerts.length) {
           return {
             ok: false,
@@ -866,21 +913,70 @@ export function ChairProvider({
           }
         }
 
+        if (hardConflicts.length) {
+          return {
+            ok: false,
+            message: `Resolve ${hardConflicts.length} hard conflict${hardConflicts.length > 1 ? 's' : ''} before submitting the FTL packet.`,
+          }
+        }
+
+        const items = d.instructors
+          .map((ins) => ({
+            faculty: ins.name,
+            subjects: sections
+              .filter((s) => s.instructorId === ins.id)
+              .map((s) => ({
+                code: s.code,
+                title: s.title,
+                section: s.block,
+                schedule: `${dayPattern(s.days)} ${fmt24(s.start)}–${fmt24(s.end)}`,
+                units: s.units,
+              })),
+            conflicts: hardConflicts
+              .filter((c) => c.instructorId === ins.id)
+              .map((c) => c.title),
+          }))
+          .filter((item) => item.subjects.length > 0)
+
+        if (!items.length) {
+          return {
+            ok: false,
+            message: 'No instructor has an assigned class yet. Assign instructors first.',
+          }
+        }
+
+        submitFtlPacket({
+          deptCode: d.code,
+          dept: d.name as Dept,
+          chair: chairName,
+          version: draftVersion,
+          items,
+        })
+
         setFtl({
           status: 'pending_dean',
           version: draftVersion,
           submittedAt: now(),
         })
 
+        push({
+          role: 'dean',
+          kind: 'FTL',
+          tone: 'amber',
+          title: `FTL submitted by the ${d.code} Chairperson`,
+          detail: `Faculty teaching load v${draftVersion} · ${items.length} faculty · ${items.reduce((a, i) => a + i.subjects.reduce((x, sub) => x + sub.units, 0), 0)} units.`,
+          link: { label: 'Review →', to: '/dean/pending-approvals' },
+        })
+
         log(
           `FTL v${draftVersion} submitted to the Dean`,
-          `${d.instructors.length} FTLs compiled into 1 packet.`,
+          `${items.length} FTLs compiled into 1 packet.`,
           'Submitted',
         )
 
         return {
           ok: true,
-          message: `${d.instructors.length} FTLs compiled and submitted to the Dean as 1 packet.`,
+          message: `${items.length} FTLs compiled and submitted to the Dean as 1 packet.`,
         }
       },
     }
@@ -902,6 +998,7 @@ export function ChairProvider({
     unplaced,
     audit,
     drafts,
+    storedFtls,
     push,
     setAudit,
     setDrafts,
