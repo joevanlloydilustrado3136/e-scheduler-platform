@@ -2,7 +2,7 @@ import { DAYS, DEMO, toMinutes } from '../data/studentSchedule'
 import { dayEntries, gapsOf, type TeachEntry } from '../data/facultySchedule'
 
 const HOUR_START = 8
-const HOURS = Array.from({ length: 9 }, (_, i) => HOUR_START + i)
+const HOURS = Array.from({ length: 13 }, (_, i) => HOUR_START + i)
 const hourLabel = (h: number) => `${h % 12 || 12} ${h >= 12 ? 'PM' : 'AM'}`
 
 interface Props {
