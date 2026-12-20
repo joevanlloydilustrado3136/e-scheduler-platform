@@ -1,5 +1,5 @@
 import { DAYS, DEMO, toMinutes } from '../data/studentSchedule'
-import { dayEntries, gapsOf, nextTeaching, type TeachEntry } from '../data/facultySchedule'
+import { dayEntries, gapsOf, type TeachEntry } from '../data/facultySchedule'
 
 const HOUR_START = 8
 const HOURS = Array.from({ length: 9 }, (_, i) => HOUR_START + i)
@@ -12,7 +12,7 @@ interface Props {
 }
 
 export default function TeachingGrid({ entries, row = 52, onSelect }: Props) {
-  const next = nextTeaching()
+  const next = dayEntries(DEMO.day, entries).find((x) => toMinutes(x.start) > DEMO.minutes)
   const top = (minutes: number) => ((minutes - HOUR_START * 60) / 60) * row
 
   return (
