@@ -1,4 +1,3 @@
-
 import { useMemo, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -10,7 +9,8 @@ import {
   buttonPrimary,
 } from '../../components/ui'
 import {
-  seedFaculty,
+  getFaculty,
+  saveFaculty,
   type FacultyMember,
   type FacultyStatus,
 } from '../../data/facultyDirectory'
@@ -40,7 +40,8 @@ export default function FacultySections() {
   const department = (user?.department ?? 'DIT') as FacultyMember['department']
 
   const [tab, setTab] = useState<'faculty' | 'sections'>('faculty')
-  const [faculty, setFaculty] = useState(seedFaculty)
+  const [faculty, setFaculty] = useState<FacultyMember[]>(getFaculty)
+
   const [roleFilter, setRoleFilter] = useState('All Roles')
   const [modalOpen, setModalOpen] = useState(false)
   const [editingId, setEditingId] = useState<string | null>(null)
@@ -103,23 +104,22 @@ export default function FacultySections() {
       return
     }
 
-    if (editingId) {
-      setFaculty((prev) =>
-        prev.map((x) =>
+    const next: FacultyMember[] = editingId
+      ? faculty.map((x) =>
           x.id === editingId ? { ...x, ...form } : x,
-        ),
-      )
-    } else {
-      setFaculty((prev) => [
-        ...prev,
-        {
-          ...form,
-          id: `faculty-${Date.now()}`,
-          appointment: 'Permanent',
-          department,
-        },
-      ])
-    }
+        )
+      : [
+          ...faculty,
+          {
+            ...form,
+            id: `faculty-${Date.now()}`,
+            appointment: 'Permanent',
+            department,
+          },
+        ]
+
+    setFaculty(next)
+    saveFaculty(next) // persist so it survives a page refresh
 
     setModalOpen(false)
   }

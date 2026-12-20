@@ -4,8 +4,9 @@ import { Card, PageTitle, Pill, Tabs } from '../ui'
 import Availability from './Availability'
 import ConflictInspector from './ConflictInspector'
 import Timetable from './Timetable'
+import Versions from './Versions'
 
-type Tab = 'timetable' | 'availability' | 'conflicts'
+type Tab = 'timetable' | 'availability' | 'conflicts' | 'versions'
 
 export default function Scheduling() {
   const c = useChair()
@@ -28,11 +29,12 @@ export default function Scheduling() {
         <div className="flex items-center justify-between rounded-xl border border-amber-300 bg-amber-50 px-5 py-3"><div><div className="font-extrabold">FTL · v{c.ftl.version}</div><div className="text-xs text-slate-600">{c.ftl.status === 'pending_dean' ? 'Submitted to the dean. Publication remains live.' : 'Not yet submitted to the dean.'}</div></div><Pill tone={c.ftl.status === 'pending_dean' ? 'amber' : 'slate'}>{c.ftl.status === 'pending_dean' ? 'Pending review' : 'Draft'}</Pill></div>
       </div>
       <div className="mb-4">
-        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'timetable', label: 'Timetable' }, { id: 'availability', label: 'Availability' }, { id: 'conflicts', label: n ? `Conflict inspector (${n})` : 'Conflict inspector', danger: n > 0 }]} />
+        <Tabs value={tab} onChange={setTab} tabs={[{ id: 'timetable', label: 'Timetable' }, { id: 'availability', label: 'Availability' }, { id: 'conflicts', label: n ? `Conflict inspector (${n})` : 'Conflict inspector', danger: n > 0 }, { id: 'versions', label: `Versions & drafts (${c.drafts.length})` }]} />
       </div>
       {tab === 'timetable' && <Timetable />}
       {tab === 'availability' && <Availability />}
       {tab === 'conflicts' && <ConflictInspector />}
+      {tab === 'versions' && <Versions />}
     </>
   )
 }

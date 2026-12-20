@@ -1,4 +1,3 @@
-
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useNotifications } from '../context/NotificationsContext'
 import { publishSchedule } from '../data/publishedSchedule'
@@ -15,7 +14,7 @@ import {
 import { fmtRange } from './data'
 import { DEPARTMENTS } from './departments'
 import { ChairContext, type ChairCtx, type ExternalLink } from './useChair'
-import type { AuditEntry, Section, Unplaced } from './types'
+import type { AuditEntry, DraftVersion, Section, Unplaced } from './types'
 
 const now = () =>
   new Date().toLocaleTimeString('en-US', {
@@ -86,6 +85,7 @@ export function ChairProvider({
   })
   const [unplaced, setUnplaced] = usePersisted<Unplaced[]>(k('unplaced'), [])
   const [audit, setAudit] = usePersisted<AuditEntry[]>(k('audit'), [])
+  const [drafts, setDrafts] = usePersisted<DraftVersion[]>(k('drafts'), [])
   const [links, setLinks] = usePersisted<ExternalLink[]>(k('links'), [
     { id: 'l0', ...d.seedLink },
   ])
@@ -118,6 +118,15 @@ export function ChairProvider({
 
     const conflicts = detectConflicts(sections, d)
     const hardConflicts = conflicts.filter((c) => c.hard)
+
+    // Every class in the timetable needs an instructor before it can be published.
+    const unassignedSections = sections.filter((s) => !s.instructorId)
+
+    const unassignedMessage = (action: string) =>
+      `Cannot ${action}: ${unassignedSections.length} class${unassignedSections.length > 1 ? 'es have' : ' has'} no instructor assigned (${unassignedSections
+        .slice(0, 3)
+        .map((s) => `${s.code} ${s.block}`)
+        .join(', ')}${unassignedSections.length > 3 ? ', …' : ''}). Assign an instructor to every class first.`
 
     const overloadAlerts = d.instructors.filter(
       (i) => unitsOf(i.id) > i.maxUnits && !waivers[i.id],
@@ -155,6 +164,31 @@ export function ChairProvider({
           ...a,
         ].slice(0, 50),
       )
+
+    // ---------- Saved drafts ----------
+    const MAX_DRAFTS = 30
+
+    const makeDraft = (name: string, auto: boolean): DraftVersion => ({
+      id: `d${Date.now()}${Math.floor(Math.random() * 1000)}`,
+      name,
+      savedAt: new Date().toISOString(),
+      draftVersion,
+      auto,
+      sections: JSON.parse(JSON.stringify(sections)) as Section[],
+      conflicts: conflicts.length,
+      unassigned: unassignedSections.length,
+    })
+
+    // True when the working timetable is identical to the newest saved draft.
+    const sameAsLatestDraft = () =>
+      drafts.length > 0 &&
+      JSON.stringify(drafts[0].sections) === JSON.stringify(sections)
+
+    // Auto-save the working timetable before something overwrites it.
+    const autoSaveDraft = (name: string) => {
+      if (sameAsLatestDraft()) return
+      setDrafts((list) => [makeDraft(name, true), ...list].slice(0, MAX_DRAFTS))
+    }
 
     const apply = (
       next: Section[],
@@ -301,6 +335,8 @@ export function ChairProvider({
       instructors: d.instructors,
       conflicts,
       hardConflicts,
+      unassignedSections,
+      drafts,
       unplaced,
       audit,
       unitsOf,
@@ -447,6 +483,8 @@ export function ChairProvider({
         const { cur, failed } = build(sections)
         const left = detectConflicts(cur, d).length
 
+        autoSaveDraft(`Auto-saved before generating draft v${draftVersion}`)
+
         setSections(cur)
         setGeneratedAt(now())
         setUnplaced(failed)
@@ -475,6 +513,76 @@ export function ChairProvider({
         }
       },
 
+      saveDraft: (name?: string) => {
+        if (sameAsLatestDraft() && !drafts[0].auto) {
+          return {
+            ok: false,
+            message: `This timetable is already saved as "${drafts[0].name}".`,
+          }
+        }
+
+        const label =
+          name?.trim() ||
+          `Draft v${draftVersion} · ${new Date().toLocaleString('en-US', {
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+          })}`
+
+        setDrafts((list) => [makeDraft(label, false), ...list].slice(0, MAX_DRAFTS))
+
+        record(`Save draft "${label}"`, '—', `${sections.length} classes saved`)
+
+        return { ok: true, message: `Draft saved as "${label}".` }
+      },
+
+      restoreDraft: (id: string) => {
+        const target = drafts.find((x) => x.id === id)
+
+        if (!target) {
+          return { ok: false, message: 'That draft no longer exists.' }
+        }
+
+        // Keep the current working copy so nothing is lost by restoring.
+        autoSaveDraft(`Auto-saved before restoring "${target.name}"`)
+
+        setSections(JSON.parse(JSON.stringify(target.sections)) as Section[])
+        setUnplaced([])
+        setGeneratedAt(now())
+
+        record(
+          `Restore draft "${target.name}"`,
+          `${sections.length} classes`,
+          `${target.sections.length} classes restored`,
+        )
+
+        log(
+          `Draft "${target.name}" restored`,
+          'The timetable now matches the restored draft. Your previous working copy was auto-saved.',
+          'Restored',
+        )
+
+        return {
+          ok: true,
+          message: `Restored "${target.name}". Your previous working copy was auto-saved.`,
+        }
+      },
+
+      deleteDraft: (id: string) => {
+        const target = drafts.find((x) => x.id === id)
+
+        if (!target) {
+          return { ok: false, message: 'That draft no longer exists.' }
+        }
+
+        setDrafts((list) => list.filter((x) => x.id !== id))
+
+        record(`Delete draft "${target.name}"`, 'Saved draft', 'Deleted')
+
+        return { ok: true, message: `Deleted "${target.name}".` }
+      },
+
       publish: () => {
         if (!canPublish) {
           return {
@@ -488,6 +596,13 @@ export function ChairProvider({
           return {
             ok: false,
             message: `Cannot publish: ${hardConflicts.length} unresolved hard conflict${hardConflicts.length > 1 ? 's' : ''} (${hardConflicts.map((c) => c.label.split(' · ')[1].toLowerCase()).join(', ')}). Resolve them in the Conflict inspector first.`,
+          }
+        }
+
+        if (unassignedSections.length) {
+          return {
+            ok: false,
+            message: unassignedMessage('publish'),
           }
         }
 
@@ -563,6 +678,13 @@ export function ChairProvider({
           return {
             ok: false,
             message: `Cannot emergency-publish: ${hardConflicts.length} unresolved hard conflict${hardConflicts.length > 1 ? 's' : ''}. Resolve them first.`,
+          }
+        }
+
+        if (unassignedSections.length) {
+          return {
+            ok: false,
+            message: unassignedMessage('emergency-publish'),
           }
         }
 
@@ -729,8 +851,10 @@ export function ChairProvider({
     updates,
     unplaced,
     audit,
+    drafts,
     push,
     setAudit,
+    setDrafts,
     setDraftVersion,
     setFtl,
     setGeneratedAt,

@@ -1,4 +1,5 @@
 import {
+  getFaculty,
   seedFaculty,
   type Department,
   type FacultyMember,
@@ -47,10 +48,6 @@ const sectionMap = new Map(
   seedSections.map((s) => [s.id, s]),
 )
 
-const facultyMap = new Map(
-  seedFaculty.map((f) => [f.id, f]),
-)
-
 const roomMap = new Map(
   seedRooms.map((r) => [r.id, r]),
 )
@@ -62,7 +59,9 @@ export const sectionName = (id: string) =>
   sectionMap.get(id)?.section ?? id
 
 export const facultyName = (id: string) =>
-  facultyMap.get(id)?.name ?? id
+  getFaculty().find((f) => f.id === id)?.name ??
+  seedFaculty.find((f) => f.id === id)?.name ??
+  id
 
 export const roomName = (id: string) =>
   roomMap.get(id)?.name ?? id
@@ -70,8 +69,9 @@ export const roomName = (id: string) =>
 // Only active non-chair faculty members can teach.
 export const teachingFaculty = (
   dept: Department,
+  roster: FacultyMember[] = getFaculty(),
 ): FacultyMember[] =>
-  seedFaculty.filter(
+  roster.filter(
     (f) =>
       f.department === dept &&
       f.status === 'Active' &&
@@ -186,13 +186,14 @@ export function generateSchedule(
   sections: ClassSection[],
   existing: SchedEntry[],
   idPrefix: string,
+  roster: FacultyMember[] = getFaculty(),
 ) {
   const all: SchedEntry[] = [...existing]
   const added: SchedEntry[] = []
   const unplaced: string[] = []
 
   sections.forEach((section, si) => {
-    const teachers = teachingFaculty(section.department)
+    const teachers = teachingFaculty(section.department, roster)
 
     const rooms = seedRooms.filter(
       (r) =>
@@ -332,6 +333,7 @@ function seedAll(): SchedEntry[] {
       seedSections.filter((s) => s.department === dept),
       all,
       `e${dept}`,
+      seedFaculty, // keep the seeded timetable deterministic
     )
 
     all = [...all, ...result.entries]

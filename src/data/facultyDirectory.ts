@@ -30,3 +30,49 @@ export const seedFaculty: FacultyMember[] = [
   { id: 'dhm-3', name: 'Henry D. Castro', role: 'Instructor II', specialization: 'Tourism Management', appointment: 'Contractual', status: 'Active', department: 'DHM' },
   { id: 'dhm-4', name: 'Sofia H. Mercado', role: 'Instructor I', specialization: 'Culinary Arts', appointment: 'Permanent', status: 'Active', department: 'DHM' },
 ]
+
+// ---------------- PERSISTENCE ----------------
+// The faculty roster is saved in localStorage so added/edited members
+// survive a page refresh. The seed list is only the first-run default.
+
+export const FACULTY_STORAGE_KEY = 'escheduler.faculty.v1'
+const FACULTY_UPDATED_EVENT = 'escheduler:faculty-updated'
+
+export function getFaculty(): FacultyMember[] {
+  if (typeof window === 'undefined') return seedFaculty
+
+  try {
+    const raw = window.localStorage.getItem(FACULTY_STORAGE_KEY)
+    if (!raw) return seedFaculty
+
+    const parsed: unknown = JSON.parse(raw)
+    return Array.isArray(parsed) ? (parsed as FacultyMember[]) : seedFaculty
+  } catch (error) {
+    console.error('Unable to read faculty from localStorage.', error)
+    return seedFaculty
+  }
+}
+
+export function saveFaculty(faculty: FacultyMember[]): void {
+  if (typeof window === 'undefined') return
+
+  try {
+    window.localStorage.setItem(FACULTY_STORAGE_KEY, JSON.stringify(faculty))
+  } catch (error) {
+    console.error('Unable to save faculty to localStorage.', error)
+  }
+
+  window.dispatchEvent(new Event(FACULTY_UPDATED_EVENT))
+}
+
+export function subscribeToFacultyUpdates(callback: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined
+
+  window.addEventListener(FACULTY_UPDATED_EVENT, callback)
+  window.addEventListener('storage', callback)
+
+  return () => {
+    window.removeEventListener(FACULTY_UPDATED_EVENT, callback)
+    window.removeEventListener('storage', callback)
+  }
+}
