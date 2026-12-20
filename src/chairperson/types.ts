@@ -61,3 +61,14 @@ export interface DeptData {
   partners: { name: string; email: string }[]
   seedLink: { dept: string; email: string; version: string; access: string; expires: string; url: string; sentAt: string }
 }
+/** A saved copy of the working timetable that can be viewed, restored or deleted. */
+export interface DraftVersion {
+  id: string
+  name: string
+  savedAt: string          // ISO timestamp
+  draftVersion: number     // draft number that was current when saved
+  auto: boolean            // true when the system saved it automatically
+  sections: Section[]
+  conflicts: number
+  unassigned: number
+}

@@ -1,4 +1,3 @@
-
 import { useState } from 'react'
 import { useChair } from '../useChair'
 import { DAY_END, DAY_START, dayPattern, fmt24, fmtRange, fmtTime, MWF, TTH } from '../data'
@@ -156,6 +155,15 @@ export default function Timetable() {
               >
                 Generate schedule
               </AmberBtn>
+              <OutlineBtn
+                type="button"
+                onClick={() => {
+                  const r = c.saveDraft()
+                  setMsg({ ok: r.ok, text: r.message ?? '' })
+                }}
+              >
+                Save draft
+              </OutlineBtn>
               <OutlineBtn type="button" onClick={() => setLinkOpen(true)}>
                 Send external link
               </OutlineBtn>
@@ -323,7 +331,7 @@ export default function Timetable() {
         <Card className="flex items-center justify-between p-4">
           <div>
             <div className="text-sm font-extrabold text-[#14224f]">
-              {c.canPublish ? (c.actorLabel.toLowerCase().includes('dean') ? `Draft v${c.draftVersion} is ${c.hardConflicts.length ? 'not ready' : 'ready'} for emergency publication.` : `Draft v${c.draftVersion} is ${c.hardConflicts.length ? 'not ready' : 'ready'} to publish.`) : 'Direct Dean scheduling access'}
+              {c.canPublish ? (c.actorLabel.toLowerCase().includes('dean') ? `Draft v${c.draftVersion} is ${c.hardConflicts.length || c.unassignedSections.length ? 'not ready' : 'ready'} for emergency publication.` : `Draft v${c.draftVersion} is ${c.hardConflicts.length || c.unassignedSections.length ? 'not ready' : 'ready'} to publish.`) : 'Direct Dean scheduling access'}
             </div>
             <div className="text-xs text-slate-500">
               {c.canPublish
@@ -332,7 +340,12 @@ export default function Timetable() {
             </div>
           </div>
           {c.canPublish ? (
-            <PrimaryBtn type="button" onClick={() => setPubOpen(true)}>{c.actorLabel.toLowerCase().includes('dean') ? 'Emergency Publish' : 'Publish schedule'}</PrimaryBtn>
+            <PrimaryBtn
+              type="button"
+              disabled={c.unassignedSections.length > 0}
+              title={c.unassignedSections.length > 0 ? `${c.unassignedSections.length} class(es) have no instructor assigned` : undefined}
+              onClick={() => setPubOpen(true)}
+            >{c.actorLabel.toLowerCase().includes('dean') ? 'Emergency Publish' : 'Publish schedule'}</PrimaryBtn>
           ) : (
             <span className="rounded-lg border border-amber-300 bg-amber-50 px-4 py-2 text-xs font-bold text-amber-900">Emergency publication locked</span>
           )}
@@ -420,6 +433,20 @@ export default function Timetable() {
               </div>
             )}
 
+            {c.unassignedSections.length > 0 && (
+              <div className="mt-3 rounded-lg bg-red-50 p-3 text-xs font-semibold text-red-700">
+                {c.unassignedSections.length} class(es) have no instructor
+                assigned and block publication:
+                <ul className="mt-1 list-disc pl-4 font-normal">
+                  {c.unassignedSections.map((x) => (
+                    <li key={x.id}>
+                      {x.code} · {x.block} — {x.title}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {c.hardConflicts.length === 0 && c.conflicts.length > 0 && (
               <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs font-semibold text-amber-900">
                 {c.conflicts.length} rule warning(s) remain. They do not block
@@ -431,7 +458,11 @@ export default function Timetable() {
               <OutlineBtn type="button" onClick={() => setPubOpen(false)}>
                 Cancel
               </OutlineBtn>
-              <PrimaryBtn type="button" onClick={publish}>
+              <PrimaryBtn
+                type="button"
+                onClick={publish}
+                disabled={c.unassignedSections.length > 0}
+              >
                 {c.actorLabel.toLowerCase().includes('dean') ? 'Confirm Emergency Publish' : 'Confirm & Publish'}
               </PrimaryBtn>
             </div>
@@ -627,11 +658,24 @@ function AssignmentPanel({
             onChange={(e) => setDraft({ ...d, ins: e.target.value })}
           >
             <option value="">Unassigned</option>
-            {c.instructors.map((i) => (
-              <option key={i.id} value={i.id}>
-                {i.name}
-              </option>
-            ))}
+            <optgroup label={`✓ Qualified for ${section.code}`}>
+              {c.instructors
+                .filter((i) => c.isQualified(i.id, section.code))
+                .map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name} — ✓ Qualified
+                  </option>
+                ))}
+            </optgroup>
+            <optgroup label={`✗ Not qualified for ${section.code}`}>
+              {c.instructors
+                .filter((i) => !c.isQualified(i.id, section.code))
+                .map((i) => (
+                  <option key={i.id} value={i.id}>
+                    {i.name} — ✗ Not qualified
+                  </option>
+                ))}
+            </optgroup>
           </select>
         </label>
 

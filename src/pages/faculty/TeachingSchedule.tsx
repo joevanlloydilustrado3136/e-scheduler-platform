@@ -15,7 +15,6 @@ import {
   type TeachEntry,
 } from '../../data/facultySchedule'
 import { formatTime, toMinutes } from '../../data/studentSchedule'
-import { FACULTY_INSTRUCTOR_IDS } from '../../data/usePublishedTeaching'
 import {
   getPublishedSchedule,
   subscribeToPublishedSchedule,
@@ -26,6 +25,11 @@ import { downloadCsv } from '../../lib/exportCsv'
 const select =
   'h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-800'
 
+const FACULTY_INSTRUCTOR_IDS: Record<string, string> = {
+  u3: 'i03', // Maria B. Clara (DIT)
+  u7: 'i06', // Carlos M. Villanueva (DABM)
+  u9: 'i06', // Angelica R. Tan (DHM)
+}
 
 function toTeachEntry(
   entry: PublishedScheduleEntry,

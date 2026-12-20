@@ -1,9 +1,9 @@
-
 import { createContext, useContext } from 'react'
 
 import type {
   AuditEntry,
   Conflict,
+  DraftVersion,
   Instructor,
   Room,
   Section,
@@ -47,6 +47,7 @@ export interface ChairCtx {
 
   conflicts: Conflict[]
   hardConflicts: Conflict[]
+  unassignedSections: Section[]
   unplaced: Unplaced[]
   audit: AuditEntry[]
 
@@ -91,6 +92,11 @@ export interface ChairCtx {
   resolve: (conflictId: string) => Result
   resolveAll: () => Result
   generate: () => Result
+
+  drafts: DraftVersion[]
+  saveDraft: (name?: string) => Result
+  restoreDraft: (id: string) => Result
+  deleteDraft: (id: string) => Result
   publish: () => Result
   emergencyPublish: () => Result
 
