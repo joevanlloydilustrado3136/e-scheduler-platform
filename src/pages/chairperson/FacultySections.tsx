@@ -14,7 +14,8 @@ import {
   type FacultyMember,
   type FacultyStatus,
 } from '../../data/facultyDirectory'
-import { seedSections } from '../../data/sections'
+import { getSections } from '../../data/sections'
+import { getCoursesByDepartment, type ProspectusCourse } from '../../data/prospectus'
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100'
@@ -31,6 +32,7 @@ const blank = {
   name: '',
   role: 'Instructor I',
   specialization: '',
+  subjectCodes: [] as string[],
   status: 'Active' as FacultyStatus,
 }
 
@@ -41,6 +43,8 @@ export default function FacultySections() {
 
   const [tab, setTab] = useState<'faculty' | 'sections'>('faculty')
   const [faculty, setFaculty] = useState<FacultyMember[]>(getFaculty)
+  const [sections] = useState(getSections)
+  const [prospectusCourses] = useState<ProspectusCourse[]>(() => getCoursesByDepartment(department))
 
   const [roleFilter, setRoleFilter] = useState('All Roles')
   const [modalOpen, setModalOpen] = useState(false)
@@ -82,6 +86,7 @@ export default function FacultySections() {
       name: member.name,
       role: member.role,
       specialization: member.specialization,
+      subjectCodes: member.subjectCodes ?? [],
       status: member.status,
     })
 
@@ -94,8 +99,8 @@ export default function FacultySections() {
 
     const nextErrors = [
       !form.name.trim() ? 'Name is required.' : '',
-      !form.specialization.trim()
-        ? 'Specialization is required.'
+      form.subjectCodes.length === 0
+        ? 'Select at least one subject from the Prospectus.'
         : '',
     ].filter(Boolean)
 
@@ -104,14 +109,16 @@ export default function FacultySections() {
       return
     }
 
+    const selectedSubjects = prospectusCourses.filter((course) => form.subjectCodes.includes(course.courseCode))
     const next: FacultyMember[] = editingId
       ? faculty.map((x) =>
-          x.id === editingId ? { ...x, ...form } : x,
+          x.id === editingId ? { ...x, ...form, specialization: selectedSubjects.map((course) => `${course.courseCode} – ${course.courseTitle}`).join(', ') } : x,
         )
       : [
           ...faculty,
           {
             ...form,
+            specialization: selectedSubjects.map((course) => `${course.courseCode} – ${course.courseTitle}`).join(', '),
             id: `faculty-${Date.now()}`,
             appointment: 'Permanent',
             department,
@@ -119,7 +126,7 @@ export default function FacultySections() {
         ]
 
     setFaculty(next)
-    saveFaculty(next) // persist so it survives a page refresh
+    saveFaculty(next)
 
     setModalOpen(false)
   }
@@ -249,7 +256,7 @@ export default function FacultySections() {
                         </td>
 
                         <td className="px-3 py-4 text-slate-600">
-                          {member.specialization}
+                          {(member.subjectCodes?.length ? prospectusCourses.filter((course) => member.subjectCodes?.includes(course.courseCode)).map((course) => `${course.courseCode} – ${course.courseTitle}`).join('; ') : member.specialization) || 'No subjects selected'}
                         </td>
 
                         <td className="px-3 py-4">
@@ -297,7 +304,7 @@ export default function FacultySections() {
             Class Sections
           </h2>
 
-          {seedSections.filter(
+          {sections.filter(
             (x) => x.department === department,
           ).length ? (
             <div className="overflow-x-auto">
@@ -319,7 +326,7 @@ export default function FacultySections() {
                 </thead>
 
                 <tbody className="divide-y divide-slate-100">
-                  {seedSections
+                  {sections
                     .filter((x) => x.department === department)
                     .map((x) => (
                       <tr key={x.id}>
@@ -425,20 +432,56 @@ export default function FacultySections() {
               </select>
             </label>
 
-            <label className="block space-y-1 text-sm font-semibold">
-              Specialization
+            <div className="space-y-2">
+              <div>
+                <label className="block text-sm font-semibold">
+                  Subjects qualified to teach
+                </label>
+                <p className="mt-1 text-xs font-normal text-slate-500">
+                  Select all applicable subjects from the {department} Prospectus.
+                  These selections determine which subjects can be assigned to
+                  this instructor.
+                </p>
+              </div>
 
-              <input
-                className={inputClass}
-                value={form.specialization}
-                onChange={(e) =>
-                  setForm({
-                    ...form,
-                    specialization: e.target.value,
-                  })
-                }
-              />
-            </label>
+              <div className="max-h-56 space-y-2 overflow-y-auto rounded-lg border border-slate-300 p-3">
+                {prospectusCourses.length ? prospectusCourses.map((course) => (
+                  <label
+                    key={course.id}
+                    className="flex cursor-pointer items-start gap-3 rounded-md px-2 py-2 text-sm hover:bg-blue-50"
+                  >
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 accent-blue-900"
+                      checked={form.subjectCodes.includes(course.courseCode)}
+                      onChange={(event) => setForm((current) => ({
+                        ...current,
+                        subjectCodes: event.target.checked
+                          ? [...current.subjectCodes, course.courseCode]
+                          : current.subjectCodes.filter(
+                              (code) => code !== course.courseCode,
+                            ),
+                      }))}
+                    />
+
+                    <span>
+                      <strong>{course.courseCode}</strong> — {course.courseTitle}
+                      <span className="block text-xs text-slate-500">
+                        Year {course.yearLevel} · {course.semester}
+                      </span>
+                    </span>
+                  </label>
+                )) : (
+                  <p className="text-sm text-slate-500">
+                    No subjects are listed for this department in the Prospectus.
+                  </p>
+                )}
+              </div>
+
+              <p className="text-xs font-semibold text-blue-900">
+                {form.subjectCodes.length} subject(s) selected
+              </p>
+            </div>
 
             <label className="block space-y-1 text-sm font-semibold">
               Status

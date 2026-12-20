@@ -6,6 +6,8 @@ export interface FacultyMember {
   name: string
   role: string
   specialization: string
+  /** Prospectus course codes this instructor is approved/qualified to teach. */
+  subjectCodes?: string[]
   appointment: string
   status: FacultyStatus
   department: Department
@@ -32,8 +34,6 @@ export const seedFaculty: FacultyMember[] = [
 ]
 
 // ---------------- PERSISTENCE ----------------
-// The faculty roster is saved in localStorage so added/edited members
-// survive a page refresh. The seed list is only the first-run default.
 
 export const FACULTY_STORAGE_KEY = 'escheduler.faculty.v1'
 const FACULTY_UPDATED_EVENT = 'escheduler:faculty-updated'
