@@ -12,7 +12,11 @@ import {
   unitsOf as unitsFn,
 } from './conflicts'
 import { fmtRange } from './data'
-import { DEPARTMENTS } from './departments'
+import { getDepartmentData } from './departments'
+import { subscribeToFacultyUpdates } from '../data/facultyDirectory'
+import { subscribeToProspectusUpdates } from '../data/prospectus'
+import { subscribeToRoomUpdates } from '../data/rooms'
+import { subscribeToSectionUpdates } from '../data/sections'
 import { ChairContext, type ChairCtx, type ExternalLink } from './useChair'
 import type { AuditEntry, DraftVersion, Section, Unplaced } from './types'
 
@@ -60,7 +64,23 @@ export function ChairProvider({
   actorLabel?: string
   overrideReason?: string
 }) {
-  const d = DEPARTMENTS[dept] ?? DEPARTMENTS.DIT
+  // Rebuild the department data whenever faculty, sections, rooms or the
+  // prospectus change, so qualifications are never stale.
+  const [rev, setRev] = useState(0)
+
+  useEffect(() => {
+    const bump = () => setRev((r) => r + 1)
+    const offs = [
+      subscribeToFacultyUpdates(bump),
+      subscribeToSectionUpdates(bump),
+      subscribeToRoomUpdates(bump),
+      subscribeToProspectusUpdates(bump),
+    ]
+    return () => offs.forEach((off) => off())
+  }, [])
+
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const d = useMemo(() => getDepartmentData(dept), [dept, rev])
   const { push } = useNotifications()
 
   const k = (name: string) => `escheduler:v1:chair:${dept}:${name}`
@@ -618,6 +638,21 @@ export function ChairProvider({
         })
         publishSchedule(d.code, versionBeingPublished, sections, d.instructors, d.rooms)
 
+        for (const role of ['student', 'faculty'] as const) {
+          push({
+            role,
+            department: d.code,
+            kind: 'SCHEDULE PUBLISHED',
+            tone: 'green',
+            title: `${d.code} schedule v${versionBeingPublished} is published`,
+            detail: 'The Chairperson published the 1st Semester, AY 2026–2027 timetable.',
+            link: {
+              label: 'View schedule →',
+              to: role === 'student' ? '/student/schedule' : '/faculty/schedule',
+            },
+          })
+        }
+
         setDraftVersion(versionBeingPublished + 1)
         setFtl((f) => ({
           ...f,
@@ -697,6 +732,21 @@ export function ChairProvider({
           }),
         })
         publishSchedule(d.code, versionBeingPublished, sections, d.instructors, d.rooms)
+
+        for (const role of ['student', 'faculty'] as const) {
+          push({
+            role,
+            department: d.code,
+            kind: 'SCHEDULE PUBLISHED',
+            tone: 'green',
+            title: `${d.code} schedule v${versionBeingPublished} is published`,
+            detail: 'The Chairperson published the 1st Semester, AY 2026–2027 timetable.',
+            link: {
+              label: 'View schedule →',
+              to: role === 'student' ? '/student/schedule' : '/faculty/schedule',
+            },
+          })
+        }
         setDraftVersion(versionBeingPublished + 1)
         setFtl((f) => ({
           ...f,

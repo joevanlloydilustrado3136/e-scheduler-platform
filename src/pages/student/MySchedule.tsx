@@ -23,7 +23,7 @@ import {
 } from '../../data/publishedSchedule'
 
 const HOUR_START = 8
-const HOUR_END = 16
+const HOUR_END = 20
 const ROW = 64
 const hours = Array.from({ length: HOUR_END - HOUR_START }, (_, index) => HOUR_START + index)
 const hourLabel = (hour: number) => `${hour % 12 || 12} ${hour >= 12 ? 'PM' : 'AM'}`

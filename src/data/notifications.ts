@@ -38,13 +38,6 @@ export const notes: Note[] = [
     change: { from: 'Wed 10:00a–12:00p', to: 'Wed 8:00a–10:00a' },
   },
   {
-    id: 's4', role: 'student', kind: 'SCHEDULE PUBLISHED', tone: 'green', unread: false,
-    title: 'Your 1st semester schedule is ready',
-    detail: 'Published Nov 9, 2026 · 7 subjects · BSIT 3A',
-    time: 'Nov 9, 2026',
-    link: { label: 'View schedule →', to: '/student/schedule' },
-  },
-  {
     id: 's5', role: 'student', kind: 'ANNOUNCEMENT', tone: 'slate', unread: false,
     title: 'Check your schedule before heading to class.',
     detail: 'Any published changes will appear here. For conflicts, contact the CBIT office.',
@@ -52,13 +45,6 @@ export const notes: Note[] = [
   },
 
   // ---------- Faculty ----------
-  {
-    id: 'f1', role: 'faculty', kind: 'SCHEDULE PUBLISHED', tone: 'green', unread: true,
-    title: 'Schedule published',
-    detail: 'Semester 1 is ready to view.',
-    time: 'Today · 7:30 AM',
-    link: { label: 'View schedule →', to: '/faculty/schedule' },
-  },
   {
     id: 'f2', role: 'faculty', kind: 'ROOM CHANGE', tone: 'blue', unread: true,
     title: 'Room change',
