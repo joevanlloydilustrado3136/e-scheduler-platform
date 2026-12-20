@@ -7,11 +7,11 @@ import {
   ALL_DAYS,
   MAX_PREPS,
   dayEntries,
+  gapsOf,
   hoursOf,
-  intervalSummary,
-  prepsOn,
-  teachEntries,
+  type TeachEntry,
 } from '../../data/facultySchedule'
+import { usePublishedTeaching } from '../../data/usePublishedTeaching'
 import { DEMO, formatTime } from '../../data/studentSchedule'
 import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
 import { downloadCsv } from '../../lib/exportCsv'
@@ -42,14 +42,16 @@ export default function FacultyDashboard() {
     return unsubscribe
   }, [department])
 
+  const { entries: published, version, publishedAt } = usePublishedTeaching(user?.id, department)
+
   if (!user) return null
 
   const courseByCode = new Map(
     prospectusCourses.map((course) => [course.courseCode.toLowerCase(), course]),
   )
-  const scheduleEntries = teachEntries.map((entry) => ({
+  const scheduleEntries: TeachEntry[] = published.map((entry) => ({
     ...entry,
-    title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.code,
+    title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.title,
     courseId: courseByCode.get(entry.code.toLowerCase())?.id,
   }))
   const today = dayEntries(DEMO.day, scheduleEntries)
@@ -57,11 +59,15 @@ export default function FacultyDashboard() {
     (entry) => entry.day === DEMO.day && entry.start > `${String(Math.floor(DEMO.minutes / 60)).padStart(2, '0')}:${String(DEMO.minutes % 60).padStart(2, '0')}`,
   )
   const lastName = user.name.split(' ').slice(-1)[0]
-  const subjects = prospectusCourses.length
-  const days = new Set(teachEntries.map((x) => x.day)).size
-  const intervals = intervalSummary()
+  const prepsOn = (day: (typeof ALL_DAYS)[number]) =>
+    new Set(dayEntries(day, scheduleEntries).map((x) => x.code)).size
+  const subjects = new Set(scheduleEntries.map((x) => x.code)).size
+  const days = new Set(scheduleEntries.map((x) => x.day)).size
+  const allGaps = ALL_DAYS.flatMap((d) => gapsOf(dayEntries(d, scheduleEntries)))
+  const intervals = { total: allGaps.length, met: allGaps.filter((g) => g.ok).length }
   const todayPreps = prepsOn(DEMO.day)
   const atMax = ALL_DAYS.find((d) => prepsOn(d) >= MAX_PREPS)
+  const isPublished = version !== null
   const recent = list('faculty').slice(0, 4)
 
   const exportExcel = () =>
@@ -78,9 +84,15 @@ export default function FacultyDashboard() {
           <h1 className="text-[30px] font-bold text-blue-950">Good morning, {lastName}</h1>
           <p className="text-sm text-slate-500">Here’s your teaching week at a glance.</p>
         </div>
-        <span className="rounded-full border border-emerald-300 bg-emerald-50 px-5 py-2 text-xs font-bold text-emerald-800">
-          ✓ Official schedule published
-        </span>
+        {isPublished ? (
+          <span className="rounded-full border border-emerald-300 bg-emerald-50 px-5 py-2 text-xs font-bold text-emerald-800">
+            ✓ Official schedule published · v{version}
+          </span>
+        ) : (
+          <span className="rounded-full border border-amber-300 bg-amber-50 px-5 py-2 text-xs font-bold text-amber-800">
+            Not yet published
+          </span>
+        )}
       </div>
 
       <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -137,7 +149,13 @@ export default function FacultyDashboard() {
             <span>At least 1 hour between every consecutive assignment</span>
           </p>
           <div className="mt-3">
-            <TeachingGrid entries={scheduleEntries} row={44} />
+            {isPublished ? (
+              <TeachingGrid entries={scheduleEntries} row={44} />
+            ) : (
+              <p className="rounded-xl border border-slate-200 bg-slate-50 p-8 text-center text-sm text-slate-500">
+                No published schedule yet. It will appear here once your Chairperson publishes.
+              </p>
+            )}
           </div>
           <p className="mt-3 text-right text-[10px] text-slate-500">All times in Philippine Standard Time</p>
         </section>
@@ -199,8 +217,14 @@ export default function FacultyDashboard() {
       <div className="mt-4 grid gap-4 md:grid-cols-2">
         <section className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-5">
           <div>
-            <h2 className="font-bold text-emerald-700">✓ Published schedules</h2>
-            <p className="mt-1 text-xs text-slate-500">{teachEntries.length} official assignments · Updated today, 7:30 AM</p>
+            <h2 className={`font-bold ${isPublished ? 'text-emerald-700' : 'text-blue-950'}`}>
+              {isPublished ? '✓ Published schedules' : 'Published schedules'}
+            </h2>
+            <p className="mt-1 text-xs text-slate-500">
+              {isPublished
+                ? `${scheduleEntries.length} official assignments · Version ${version} · Published ${new Date(publishedAt ?? 0).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+                : 'Nothing published yet. Your Chairperson’s timetable will appear after publication.'}
+            </p>
           </div>
           <Link to="/faculty/schedule" className="rounded-lg border border-blue-300 bg-blue-50 px-4 py-2 text-xs font-bold text-blue-900 hover:bg-blue-100">
             View schedule &gt;
