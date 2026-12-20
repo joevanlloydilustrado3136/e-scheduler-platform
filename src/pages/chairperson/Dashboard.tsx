@@ -1,7 +1,8 @@
 
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
-import { useFtl } from '../../context/FtlContext'
+import { useEffect, useState } from 'react'
+import { packetStatusFor, readStoredFtls, subscribeToStoredFtls } from '../../data/ftlStore'
 import { Card, PageHeader, Pill } from '../../components/ui'
 import { getSections } from '../../data/sections'
 import { getFaculty } from '../../data/facultyDirectory'
@@ -15,16 +16,14 @@ const departmentNames: Record<string, string> = {
 
 export default function Dashboard() {
   const { user } = useAuth()
-  const { items } = useFtl()
+  const [stored, setStored] = useState(readStoredFtls)
+  useEffect(() => subscribeToStoredFtls(() => setStored(readStoredFtls())), [])
 
   const dept = user?.department ?? 'DIT'
   const departmentName = departmentNames[dept] ?? dept
 
-  const pending = items.some(
-    (item) =>
-      item.department === departmentName &&
-      item.status === 'Pending',
-  )
+  const packet = packetStatusFor(stored, dept)
+  const pending = packet?.status === 'pending_dean'
 
   const lastName =
     user?.name?.trim().split(/\s+/).slice(-1)[0] ?? 'Chairperson'
@@ -140,7 +139,7 @@ export default function Dashboard() {
                 pending ? 'text-amber-800' : 'text-slate-600'
               }`}
             >
-              FTL v2
+              {packet ? `FTL v${packet.version}` : 'FTL'}
             </p>
 
             <p
@@ -150,7 +149,11 @@ export default function Dashboard() {
             >
               {pending
                 ? 'Pending review'
-                : 'No pending submissions'}
+                : packet?.status === 'approved'
+                  ? 'Approved by the Dean'
+                  : packet?.status === 'declined'
+                    ? 'Declined — revise and resubmit'
+                    : 'No pending submissions'}
             </p>
           </div>
 

@@ -1,4 +1,4 @@
-import { DAY_END, DAY_START, MIN_BREAK, TRAVEL_BUFFER, dayPattern, fmtRange, fmtTime } from './data'
+import { DAY_END, DAY_START, MIN_BREAK, MWF, TRAVEL_BUFFER, TTH, dayPattern, fmtRange, fmtTime } from './data'
 import type { Conflict, Day, DeptData, Instructor, Section } from './types'
 
 const WEEK: Day[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -62,6 +62,50 @@ export function findSlot(sections: Section[], s: Section, from: number): number 
   return null
 }
 
+/**
+ * Other day sets with the SAME number of meetings per week, so a move never
+ * changes the class's weekly hours. A one-day class moves to another weekday
+ * (nearest following day first); MWF <-> TTh style swaps for 2- and 3-day classes.
+ */
+function altDaySets(days: Day[]): Day[][] {
+  const WORK: Day[] = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri']
+  const same = (a: Day[], b: Day[]) => a.join() === b.join()
+  let options: Day[][] = []
+
+  if (days.length === 1) {
+    const i = WORK.indexOf(days[0])
+    options = WORK.map((_, k) => [WORK[(i + 1 + k) % WORK.length]]).filter((o) => o[0] !== days[0])
+  } else if (days.length === 2) {
+    options = [TTH, ['Mon', 'Wed'], ['Wed', 'Fri']]
+  } else if (days.length === 3) {
+    options = [MWF]
+  }
+  return options.filter((o) => !same(o, days))
+}
+
+/**
+ * Fallback when no time slot works on the section's current days:
+ * move it to another day set, searching the whole teaching day.
+ */
+export function findAltDaySlot(
+  sections: Section[],
+  s: Section,
+): { days: Day[]; start: number; end: number } | null {
+  for (const days of altDaySets(s.days)) {
+    const t = findSlot(sections, { ...s, days }, DAY_START)
+    if (t != null) return { days, start: t, end: t + (s.end - s.start) }
+  }
+  return null
+}
+
+/** Text for the "recommended fix" when a same-day slot is not available. */
+const altDayText = (sections: Section[], s: Section): string => {
+  const alt = findAltDaySlot(sections, s)
+  return alt
+    ? `No free slot on ${dayPattern(s.days)} — move ${s.code} to ${dayPattern(alt.days)} ${fmtRange(alt.start, alt.end)}.`
+    : `No free slot — move ${s.code} to another day.`
+}
+
 export function detectConflicts(sections: Section[], d: DeptData): Conflict[] {
   const baseUnits = d.baseUnits
   const instName = (id: string | null) => d.instructors.find((i) => i.id === id)?.name ?? 'Unassigned'
@@ -102,7 +146,7 @@ export function detectConflicts(sections: Section[], d: DeptData): Conflict[] {
           id: `section:${a.id}:${b.id}`, kind: 'section', severity: 'critical', hard: true, label: 'CRITICAL · SECTION OVERLAP',
           title: `${a.block} has two classes at the same time on ${when}`,
           detail: `${a.code} overlaps with ${b.code} for the same section.`,
-          fix: slot != null ? `Move ${b.code} to ${fmtRange(slot, slot + (b.end - b.start))}.` : `No free slot — move ${b.code} to another day.`,
+          fix: slot != null ? `Move ${b.code} to ${fmtRange(slot, slot + (b.end - b.start))}.` : altDayText(sections, b),
           sectionIds: [b.id, a.id],
         })
       }
@@ -139,7 +183,7 @@ export function detectConflicts(sections: Section[], d: DeptData): Conflict[] {
             id: `break:${a.id}:${b.id}`, kind: 'break', severity: 'warning', hard: false, label: 'WARNING · 1-HOUR MANDATORY BREAK',
             title: `${block} has back-to-back classes without a 1-hour break on ${longDay(d)}`,
             detail: `${a.code} ends at ${fmtTime(a.end)} in ${roomName(a.roomId)} and ${b.code} starts at ${fmtTime(b.start)} in ${roomName(b.roomId)}.`,
-            fix: slot != null ? `Shift ${b.code} (${block}) to ${fmtRange(slot, slot + (b.end - b.start))}.` : `No free slot — move ${b.code} to another day.`,
+            fix: slot != null ? `Shift ${b.code} (${block}) to ${fmtRange(slot, slot + (b.end - b.start))}.` : altDayText(sections, b),
             sectionIds: [b.id, a.id],
           })
           break
@@ -161,7 +205,7 @@ export function detectConflicts(sections: Section[], d: DeptData): Conflict[] {
             id: `travel:${a.id}:${b.id}`, kind: 'travel', severity: 'warning', hard: false, label: 'WARNING · INSTRUCTOR TRAVEL BUFFER',
             title: `${ins.name.replace(/^(\w+), (\w+).*/, 'Dr. $2 $1')} has ${gap}-minute gap between ${roomName(a.roomId)} and ${roomName(b.roomId)}`,
             detail: `${longDay(d)} ${fmtRange(a.start, a.end)} ends in ${roomName(a.roomId)}; ${fmtTime(b.start)} starts immediately in ${roomName(b.roomId)}.`,
-            fix: slot != null ? `Move ${b.code} session to ${fmtRange(slot, slot + (b.end - b.start))}.` : `Move ${b.code} to another day.`,
+            fix: slot != null ? `Move ${b.code} session to ${fmtRange(slot, slot + (b.end - b.start))}.` : altDayText(sections, b),
             sectionIds: [b.id, a.id], instructorId: ins.id,
           })
           break
@@ -178,11 +222,14 @@ export function resolveConflict(sections: Section[], d: DeptData, c: Conflict): 
   const target = sections.find((s) => s.id === c.sectionIds[0])
   if (!target) return null
   const replace = (patch: Partial<Section>) => sections.map((s) => (s.id === target.id ? { ...s, ...patch } : s))
+  const len = target.end - target.start
 
+  // 1. Another room, when one is free.
   if (c.kind === 'room') {
     const r = pickRoom(d, sections, target)
-    return r ? replace({ roomId: r }) : null
+    if (r) return replace({ roomId: r })
   }
+  // 2. Another qualified instructor with spare units, when one is free.
   if (c.kind === 'load') {
     const ins = pickInstructor(sections, d, target, c.instructorId)
     return ins ? replace({ instructorId: ins.id }) : null
@@ -191,8 +238,17 @@ export function resolveConflict(sections: Section[], d: DeptData, c: Conflict): 
     const ins = pickInstructor(sections, d, target, c.instructorId)
     if (ins) return replace({ instructorId: ins.id })
   }
+
+  // 3. Move to another time on the same days.
   const prev = sections.find((s) => s.id === c.sectionIds[1])
-  const from = c.kind === 'section' || c.kind === 'instructor' ? DAY_START : (prev?.end ?? DAY_START) + (c.kind === 'break' ? MIN_BREAK : TRAVEL_BUFFER)
+  const from =
+    c.kind === 'section' || c.kind === 'instructor' || c.kind === 'room'
+      ? DAY_START
+      : (prev?.end ?? DAY_START) + (c.kind === 'break' ? MIN_BREAK : TRAVEL_BUFFER)
   const t = findSlot(sections, target, from)
-  return t == null ? null : replace({ start: t, end: t + (target.end - target.start) })
+  if (t != null) return replace({ start: t, end: t + len })
+
+  // 4. No same-day slot: move to the other day pattern (MWF <-> TTh).
+  const alt = findAltDaySlot(sections, target)
+  return alt ? replace({ days: alt.days, start: alt.start, end: alt.end }) : null
 }
