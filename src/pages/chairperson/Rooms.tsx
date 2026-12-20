@@ -1,4 +1,3 @@
-
 import { useEffect, useState, type FormEvent } from 'react'
 import { useAuth } from '../../context/AuthContext'
 import {
@@ -10,12 +9,23 @@ import {
   buttonPrimary,
 } from '../../components/ui'
 import {
-  seedRooms,
+  getRooms,
+  saveRooms,
+  subscribeToRoomUpdates,
   type Room,
   type RoomStatus,
 } from '../../data/rooms'
-import { teachEntries } from '../../data/facultySchedule'
-import { getCoursesByDepartment, subscribeToProspectusUpdates, type ProspectusCourse, type ProspectusDepartment } from '../../data/prospectus'
+import {
+  getPublishedSchedule,
+  subscribeToPublishedSchedule,
+  type PublishedSchedule,
+} from '../../data/publishedSchedule'
+import {
+  getCoursesByDepartment,
+  subscribeToProspectusUpdates,
+  type ProspectusCourse,
+  type ProspectusDepartment,
+} from '../../data/prospectus'
 
 const field =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-blue-700 focus:ring-2 focus:ring-blue-100'
@@ -34,67 +44,117 @@ export default function Rooms() {
 
   const department = (user?.department ?? 'DIT') as Room['department']
 
-  const [rooms, setRooms] = useState(seedRooms)
-  const [prospectusCourses, setProspectusCourses] = useState<ProspectusCourse[]>(
-    () => getCoursesByDepartment(department as ProspectusDepartment),
+  const [rooms, setRooms] = useState<Room[]>(getRooms)
+
+  const [publishedSchedule, setPublishedSchedule] =
+    useState<PublishedSchedule | null>(
+      () => getPublishedSchedule(department),
+    )
+
+  useEffect(
+    () => subscribeToRoomUpdates(() => setRooms(getRooms())),
+    [],
   )
 
-  useEffect(() => {
-    const refresh = () => setProspectusCourses(
-      getCoursesByDepartment(department as ProspectusDepartment),
+  useEffect(
+    () =>
+      subscribeToPublishedSchedule(
+        () => setPublishedSchedule(getPublishedSchedule(department)),
+        department,
+      ),
+    [department],
+  )
+
+  const [prospectusCourses, setProspectusCourses] =
+    useState<ProspectusCourse[]>(
+      () => getCoursesByDepartment(
+        department as ProspectusDepartment,
+      ),
     )
+
+  useEffect(() => {
+    const refresh = () =>
+      setProspectusCourses(
+        getCoursesByDepartment(
+          department as ProspectusDepartment,
+        ),
+      )
+
     const unsubscribe = subscribeToProspectusUpdates(refresh)
+
     return unsubscribe
   }, [department])
 
-  const courseByCode = new Map(
-    prospectusCourses.map((course) => [course.courseCode.toLowerCase(), course]),
+  const courseByCode = new Map<string, ProspectusCourse>(
+    prospectusCourses.map(
+      (course): [string, ProspectusCourse] => [
+        course.courseCode.toLowerCase(),
+        course,
+      ],
+    ),
   )
+
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [modal, setModal] = useState(false)
   const [form, setForm] = useState(emptyForm)
   const [errors, setErrors] = useState<string[]>([])
 
   const ownRooms = rooms.filter(
-    (r) => r.department === department,
+    (room) => room.department === department,
   )
 
   const selected = ownRooms.find(
-    (r) => r.id === selectedId,
+    (room) => room.id === selectedId,
   )
 
   const usage = selected
-  ? teachEntries
-      .filter(
-        (e) =>
-          e.room.toLowerCase() ===
-          selected.name.toLowerCase(),
-      )
-      .sort(
-        (a, b) =>
-          days.indexOf(a.day) - days.indexOf(b.day) ||
-          a.start.localeCompare(b.start),
-      )
-      .map((entry) => ({
-        ...entry,
-        title: courseByCode.get(entry.code.toLowerCase())?.courseTitle ?? entry.code,
-    courseId: courseByCode.get(entry.code.toLowerCase())?.id,
-      }))
-  : []
+    ? (publishedSchedule?.entries ?? [])
+        .filter(
+          (entry) =>
+            entry.room.toLowerCase() ===
+            selected.name.toLowerCase(),
+        )
+        .sort(
+          (a, b) =>
+            days.indexOf(a.day) - days.indexOf(b.day) ||
+            a.start.localeCompare(b.start),
+        )
+        .map((entry) => ({
+          ...entry,
+          title:
+            courseByCode.get(entry.code.toLowerCase())
+              ?.courseTitle ?? entry.title,
+        }))
+    : []
 
   const addRoom = (event: FormEvent) => {
     event.preventDefault()
 
-    const n = Number(form.capacity)
+    const capacity = Number(form.capacity)
 
     const nextErrors = [
-      !form.name.trim() ? 'Room name is required.' : '',
-      !form.building.trim() ? 'Building is required.' : '',
+      !form.name.trim()
+        ? 'Room name is required.'
+        : '',
+
+      !form.building.trim()
+        ? 'Building is required.'
+        : '',
+
       !form.capacity.trim()
         ? 'Capacity is required.'
-        : !Number.isInteger(n) || n <= 0
+        : !Number.isInteger(capacity) || capacity <= 0
           ? 'Capacity must be a positive whole number.'
           : '',
+
+      rooms.some(
+        (room) =>
+          room.department === department &&
+          room.name.trim().toLowerCase() ===
+            form.name.trim().toLowerCase(),
+      )
+        ? 'A room with this name already exists in this department.'
+        : '',
     ].filter(Boolean)
 
     if (nextErrors.length) {
@@ -102,18 +162,21 @@ export default function Rooms() {
       return
     }
 
-    setRooms((prev) => [
-      ...prev,
+    const nextRooms = [
+      ...rooms,
       {
         id: `room-${Date.now()}`,
         name: form.name.trim(),
         type: form.type,
-        capacity: n,
+        capacity,
         building: form.building.trim(),
-        status: 'Available',
+        status: 'Available' as const,
         department,
       },
-    ])
+    ]
+
+    setRooms(nextRooms)
+    saveRooms(nextRooms)
 
     setForm(emptyForm)
     setErrors([])
@@ -121,19 +184,21 @@ export default function Rooms() {
   }
 
   const toggleStatus = (room: Room) => {
-    setRooms((prev) =>
-      prev.map((r) =>
-        r.id === room.id
-          ? {
-              ...r,
-              status:
-                r.status === 'Available'
-                  ? 'Under maintenance' as RoomStatus
-                  : 'Available' as RoomStatus,
-            }
-          : r,
-      ),
+    const nextRooms = rooms.map((item) =>
+      item.id === room.id
+        ? {
+            ...item,
+            status: (
+              item.status === 'Available'
+                ? 'Under maintenance'
+                : 'Available'
+            ) as RoomStatus,
+          }
+        : item,
     )
+
+    setRooms(nextRooms)
+    saveRooms(nextRooms)
   }
 
   return (
@@ -144,9 +209,11 @@ export default function Rooms() {
         subtitle="View department learning spaces, room availability and weekly usage."
         actions={
           <button
+            type="button"
             className={buttonPrimary}
             onClick={() => {
               setErrors([])
+              setForm(emptyForm)
               setModal(true)
             }}
           >
@@ -155,54 +222,65 @@ export default function Rooms() {
         }
       />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        {ownRooms.map((room) => (
-          <button
-            key={room.id}
-            type="button"
-            onClick={() => setSelectedId(room.id)}
-            className={`rounded-2xl border bg-white p-5 text-left transition hover:border-blue-400 hover:shadow-sm ${
-              selectedId === room.id
-                ? 'border-blue-700 ring-2 ring-blue-100'
-                : 'border-slate-200'
-            }`}
-          >
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h2 className="text-lg font-bold text-blue-950">
-                  {room.name}
-                </h2>
+      {/* Room cards */}
+      {ownRooms.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {ownRooms.map((room) => (
+            <button
+              key={room.id}
+              type="button"
+              onClick={() => setSelectedId(room.id)}
+              className={`rounded-2xl border bg-white p-5 text-left transition hover:border-blue-400 hover:shadow-sm ${
+                selectedId === room.id
+                  ? 'border-blue-700 ring-2 ring-blue-100'
+                  : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <h2 className="text-lg font-bold text-blue-950">
+                    {room.name}
+                  </h2>
 
-                <p className="mt-1 text-xs text-slate-500">
-                  {room.type} · {room.building}
-                </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {room.type} · {room.building}
+                  </p>
+                </div>
+
+                <Pill
+                  tone={
+                    room.status === 'Available'
+                      ? 'green'
+                      : 'amber'
+                  }
+                >
+                  {room.status}
+                </Pill>
               </div>
 
-              <Pill
-                tone={
-                  room.status === 'Available'
-                    ? 'green'
-                    : 'amber'
-                }
-              >
-                {room.status}
-              </Pill>
-            </div>
+              <p className="mt-5 text-sm text-slate-600">
+                Capacity{' '}
+                <strong className="text-blue-950">
+                  {room.capacity} students
+                </strong>
+              </p>
 
-            <p className="mt-5 text-sm text-slate-600">
-              Capacity{' '}
-              <strong className="text-blue-950">
-                {room.capacity} students
-              </strong>
-            </p>
+              <span className="mt-4 inline-block text-xs font-bold text-blue-900">
+                View weekly usage ›
+              </span>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <Card>
+          <EmptyState
+            title="No rooms registered"
+            text="Add a room to make it available for department scheduling."
+          />
+        </Card>
+      )}
 
-            <span className="mt-4 inline-block text-xs font-bold text-blue-900">
-              View weekly usage ›
-            </span>
-          </button>
-        ))}
-      </div>
-
+      {/* Selected room details */}
       {selected && (
         <Card>
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -218,6 +296,7 @@ export default function Rooms() {
             </div>
 
             <button
+              type="button"
               onClick={() => toggleStatus(selected)}
               className={buttonOutline}
             >
@@ -229,7 +308,7 @@ export default function Rooms() {
 
           {selected.status === 'Under maintenance' && (
             <p className="mt-4 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-800">
-              This room cannot be scheduled
+              This room cannot be scheduled.
             </p>
           )}
 
@@ -239,9 +318,12 @@ export default function Rooms() {
                 <thead className="bg-slate-50 text-xs text-slate-500">
                   <tr>
                     {['Day', 'Time', 'Subject', 'Section'].map(
-                      (x) => (
-                        <th key={x} className="px-3 py-3">
-                          {x}
+                      (heading) => (
+                        <th
+                          key={heading}
+                          className="px-3 py-3"
+                        >
+                          {heading}
                         </th>
                       ),
                     )}
@@ -275,13 +357,14 @@ export default function Rooms() {
             <div className="mt-4">
               <EmptyState
                 title="No classes in this room"
-                text="There are no weekly schedule entries assigned to this room."
+                text="There are no published weekly schedule entries assigned to this room."
               />
             </div>
           )}
         </Card>
       )}
 
+      {/* Add room modal */}
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/40 p-4">
           <form
@@ -303,6 +386,7 @@ export default function Rooms() {
                 type="button"
                 onClick={() => setModal(false)}
                 className="text-xl text-slate-500"
+                aria-label="Close room form"
               >
                 ×
               </button>
@@ -314,8 +398,11 @@ export default function Rooms() {
               <input
                 className={field}
                 value={form.name}
-                onChange={(e) =>
-                  setForm({ ...form, name: e.target.value })
+                onChange={(event) =>
+                  setForm({
+                    ...form,
+                    name: event.target.value,
+                  })
                 }
               />
             </label>
@@ -326,10 +413,10 @@ export default function Rooms() {
               <select
                 className={field}
                 value={form.type}
-                onChange={(e) =>
+                onChange={(event) =>
                   setForm({
                     ...form,
-                    type: e.target.value as Room['type'],
+                    type: event.target.value as Room['type'],
                   })
                 }
               >
@@ -347,10 +434,10 @@ export default function Rooms() {
                 step="1"
                 className={field}
                 value={form.capacity}
-                onChange={(e) =>
+                onChange={(event) =>
                   setForm({
                     ...form,
-                    capacity: e.target.value,
+                    capacity: event.target.value,
                   })
                 }
               />
@@ -362,21 +449,21 @@ export default function Rooms() {
               <input
                 className={field}
                 value={form.building}
-                onChange={(e) =>
+                onChange={(event) =>
                   setForm({
                     ...form,
-                    building: e.target.value,
+                    building: event.target.value,
                   })
                 }
               />
             </label>
 
-            {errors.map((e) => (
+            {errors.map((error) => (
               <p
-                key={e}
+                key={error}
                 className="text-xs font-semibold text-red-600"
               >
-                {e}
+                {error}
               </p>
             ))}
 
@@ -389,7 +476,10 @@ export default function Rooms() {
                 Cancel
               </button>
 
-              <button type="submit" className={buttonPrimary}>
+              <button
+                type="submit"
+                className={buttonPrimary}
+              >
                 Save Room
               </button>
             </div>

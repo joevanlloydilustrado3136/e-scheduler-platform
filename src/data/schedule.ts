@@ -1,12 +1,12 @@
 import {
   getFaculty,
-  seedFaculty,
   type Department,
   type FacultyMember,
 } from './facultyDirectory'
 
-import { seedRooms } from './rooms'
-import { seedSections, type ClassSection } from './sections'
+import { getRooms } from './rooms'
+import { getSections, type ClassSection } from './sections'
+import { getProspectusCourses } from './prospectus'
 import {
   formatTime,
   toMinutes,
@@ -44,27 +44,21 @@ export const MAX_PREPS_PER_DAY = 4
 export const MAX_LOAD_HOURS = 24
 export const MIN_LOAD_HOURS = 6
 
-const sectionMap = new Map(
-  seedSections.map((s) => [s.id, s]),
-)
+type Slot = Pick<SchedEntry, 'day' | 'start' | 'end'>
 
-const roomMap = new Map(
-  seedRooms.map((r) => [r.id, r]),
-)
+const overlap = (a: Slot, b: Slot) =>
+  a.day === b.day &&
+  toMinutes(a.start) < toMinutes(b.end) &&
+  toMinutes(b.start) < toMinutes(a.end)
 
-export const sectionById = (id: string) =>
-  sectionMap.get(id)
+export const sectionById = (id: string) => getSections().find((section) => section.id === id)
 
-export const sectionName = (id: string) =>
-  sectionMap.get(id)?.section ?? id
+export const sectionName = (id: string) => sectionById(id)?.section ?? id
 
 export const facultyName = (id: string) =>
-  getFaculty().find((f) => f.id === id)?.name ??
-  seedFaculty.find((f) => f.id === id)?.name ??
-  id
+  getFaculty().find((f) => f.id === id)?.name ?? id
 
-export const roomName = (id: string) =>
-  roomMap.get(id)?.name ?? id
+export const roomName = (id: string) => getRooms().find((room) => room.id === id)?.name ?? id
 
 // Only active non-chair faculty members can teach.
 export const teachingFaculty = (
@@ -94,62 +88,14 @@ function rotate<T>(list: T[], by: number): T[] {
     : list.map((_, i) => list[(i + by) % n])
 }
 
-type Slot = Pick<SchedEntry, 'day' | 'start' | 'end'>
-
-const overlap = (a: Slot, b: Slot) =>
-  a.day === b.day &&
-  toMinutes(a.start) < toMinutes(b.end) &&
-  toMinutes(b.start) < toMinutes(a.end)
-
 // ---------------- CURRICULUM ----------------
 
-const subjectTitles: Record<string, string[]> = {
-  BSIT: [
-    'Web Systems',
-    'Database Management',
-    'Networking',
-    'Systems Analysis',
-  ],
-  BSCS: [
-    'Algorithms',
-    'Software Engineering',
-    'Operating Systems',
-    'Data Structures',
-  ],
-  BSBA: [
-    'Principles of Management',
-    'Marketing',
-    'Business Law',
-    'Financial Accounting',
-  ],
-  BSHM: [
-    'Food Service',
-    'Culinary Arts',
-    'Tourism Management',
-    'Events Management',
-  ],
-}
-
-const subjectPrefix: Record<string, string> = {
-  BSIT: 'IT',
-  BSCS: 'CS',
-  BSBA: 'BA',
-  BSHM: 'HM',
-}
-
+/** Course records are read directly from the authoritative Prospectus. */
 export function subjectsOf(section: ClassSection) {
-  const prog = section.section.trim().split(/\s+/)[0]
-  const year = parseInt(section.yearLevel, 10)
-  const prefix = subjectPrefix[prog]
-
-  if (!prefix || !Number.isFinite(year) || year <= 0) {
-    return []
-  }
-
-  return (subjectTitles[prog] ?? []).map((title, i) => ({
-    code: `${prefix} ${year}0${i + 1}`,
-    title,
-  }))
+  const year = Number.parseInt(section.yearLevel, 10)
+  return getProspectusCourses()
+    .filter((course) => course.department === section.department && course.yearLevel === year && course.semester === '1st Semester')
+    .map((course) => ({ code: course.courseCode, title: course.courseTitle, units: course.units }))
 }
 
 // ---------------- GENERATOR ----------------
@@ -195,7 +141,7 @@ export function generateSchedule(
   sections.forEach((section, si) => {
     const teachers = teachingFaculty(section.department, roster)
 
-    const rooms = seedRooms.filter(
+    const rooms = getRooms().filter(
       (r) =>
         r.status === 'Available' &&
         r.capacity >= section.students,
@@ -330,10 +276,10 @@ function seedAll(): SchedEntry[] {
 
   for (const dept of departments) {
     const result = generateSchedule(
-      seedSections.filter((s) => s.department === dept),
+      getSections().filter((s) => s.department === dept && s.status === 'Active'),
       all,
       `e${dept}`,
-      seedFaculty, // keep the seeded timetable deterministic
+      getFaculty()
     )
 
     all = [...all, ...result.entries]
@@ -473,8 +419,8 @@ export function detectConflicts(
 
   // Room availability and capacity.
   for (const e of entries) {
-    const room = roomMap.get(e.roomId)
-    const section = sectionMap.get(e.sectionId)
+    const room = getRooms().find((item) => item.id === e.roomId)
+    const section = sectionById(e.sectionId)
 
     if (room && room.status !== 'Available') {
       add(

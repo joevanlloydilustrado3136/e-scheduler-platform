@@ -1,4 +1,3 @@
-
 import {
   createContext,
   useContext,
@@ -16,7 +15,7 @@ import {
   type SchedEntry,
 } from '../data/schedule'
 
-import { seedSections } from '../data/sections'
+import { getSections } from '../data/sections'
 
 type EntryPatch = Partial<
   Pick<
@@ -141,8 +140,8 @@ export function ScheduleProvider({
   const value = useMemo<ScheduleCtx>(() => {
     const sectionIds = (department: Department) =>
       new Set(
-        seedSections
-          .filter((section) => section.department === department)
+        getSections()
+          .filter((section) => section.department === department && section.status === 'Active')
           .map((section) => section.id),
       )
 
@@ -184,8 +183,8 @@ export function ScheduleProvider({
         )
 
         const result = generateSchedule(
-          seedSections.filter(
-            (section) => section.department === department,
+          getSections().filter(
+            (section) => section.department === department && section.status === 'Active',
           ),
           kept,
           `g${Date.now().toString(36)}`,

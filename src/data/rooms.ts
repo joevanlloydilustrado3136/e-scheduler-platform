@@ -24,3 +24,50 @@ export const seedRooms: Room[] = [
   { id: 'r9', name: 'DHM-101', type: 'Lecture', capacity: 40, building: 'CBIT Building', status: 'Available', department: 'DHM' },
   { id: 'r10', name: 'DHM Kitchen Lab', type: 'Laboratory', capacity: 30, building: 'CBIT Building', status: 'Available', department: 'DHM' },
 ]
+
+export const ROOMS_STORAGE_KEY = 'escheduler.rooms.v1'
+const ROOMS_UPDATED_EVENT = 'escheduler:rooms-updated'
+
+export function getRooms(): Room[] {
+  if (typeof window === 'undefined') return seedRooms
+
+  try {
+    const raw = window.localStorage.getItem(ROOMS_STORAGE_KEY)
+
+    if (!raw) return seedRooms
+
+    const parsed: unknown = JSON.parse(raw)
+
+    return Array.isArray(parsed) ? parsed as Room[] : seedRooms
+  } catch (error) {
+    console.error('Unable to read rooms from localStorage.', error)
+    return seedRooms
+  }
+}
+
+export function saveRooms(rooms: Room[]): void {
+  if (typeof window === 'undefined') return
+
+  window.localStorage.setItem(
+    ROOMS_STORAGE_KEY,
+    JSON.stringify(rooms),
+  )
+
+  window.dispatchEvent(new Event(ROOMS_UPDATED_EVENT))
+}
+
+export function subscribeToRoomUpdates(
+  callback: () => void,
+): () => void {
+  if (typeof window === 'undefined') {
+    return () => undefined
+  }
+
+  window.addEventListener(ROOMS_UPDATED_EVENT, callback)
+  window.addEventListener('storage', callback)
+
+  return () => {
+    window.removeEventListener(ROOMS_UPDATED_EVENT, callback)
+    window.removeEventListener('storage', callback)
+  }
+}

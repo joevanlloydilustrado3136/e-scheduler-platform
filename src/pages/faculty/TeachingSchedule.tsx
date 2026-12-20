@@ -21,15 +21,13 @@ import {
   type PublishedScheduleEntry,
 } from '../../data/publishedSchedule'
 import { downloadCsv } from '../../lib/exportCsv'
+import {
+  getFacultyPublishedEntries,
+  isFacultyLinked,
+} from '../../data/facultyPublishedSchedule'
 
 const select =
   'h-10 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs text-slate-700 outline-none focus:ring-2 focus:ring-blue-800'
-
-const FACULTY_INSTRUCTOR_IDS: Record<string, string> = {
-  u3: 'i03', // Maria B. Clara (DIT)
-  u7: 'i06', // Carlos M. Villanueva (DABM)
-  u9: 'i06', // Angelica R. Tan (DHM)
-}
 
 function toTeachEntry(
   entry: PublishedScheduleEntry,
@@ -51,10 +49,9 @@ function toTeachEntry(
 export default function TeachingSchedule() {
   const { user } = useAuth()
 
-  const department = (user?.department ?? 'DIT') as ProspectusDepartment
-  const instructorId = user
-    ? FACULTY_INSTRUCTOR_IDS[user.id]
-    : undefined
+  const department = (
+    user?.department ?? 'DIT'
+  ) as ProspectusDepartment
 
   const [prospectusCourses, setProspectusCourses] =
     useState<ProspectusCourse[]>(
@@ -71,14 +68,22 @@ export default function TeachingSchedule() {
       () => getPublishedSchedule(department)?.version ?? null,
     )
 
+  const facultyLinked = user
+    ? isFacultyLinked(user.name, publishedEntries)
+    : false
+
   const [subject, setSubject] = useState('all')
   const [block, setBlock] = useState('all')
-  const [selected, setSelected] = useState<TeachEntry | null>(null)
+  const [selected, setSelected] = useState<TeachEntry | null>(
+    null,
+  )
 
   // Refresh prospectus courses.
   useEffect(() => {
     const refresh = () => {
-      setProspectusCourses(getCoursesByDepartment(department))
+      setProspectusCourses(
+        getCoursesByDepartment(department),
+      )
     }
 
     return subscribeToProspectusUpdates(refresh)
@@ -95,20 +100,24 @@ export default function TeachingSchedule() {
 
     refresh()
 
-    return subscribeToPublishedSchedule(refresh, department)
+    return subscribeToPublishedSchedule(
+      refresh,
+      department,
+    )
   }, [department])
 
   // Show only published sections assigned to this faculty member.
   const scheduleEntries = useMemo(() => {
-    if (!instructorId) return []
+    if (!user) return []
 
-    return publishedEntries
-      .filter(
-        (entry) => entry.instructorId === instructorId,
-      )
+    return getFacultyPublishedEntries(
+      user.name,
+      publishedEntries,
+    )
       .map(toTeachEntry)
       .filter(
-        (entry): entry is TeachEntry => entry !== null,
+        (entry): entry is TeachEntry =>
+          entry !== null,
       )
       .sort(
         (a, b) =>
@@ -116,7 +125,7 @@ export default function TeachingSchedule() {
             ALL_DAYS.indexOf(b.day) ||
           toMinutes(a.start) - toMinutes(b.start),
       )
-  }, [publishedEntries, instructorId])
+  }, [publishedEntries, user])
 
   const courseByCode = new Map(
     prospectusCourses.map((course) => [
@@ -337,7 +346,7 @@ export default function TeachingSchedule() {
         </span>
       </div>
 
-      {!instructorId ? (
+      {!facultyLinked ? (
         <div className="mt-4 rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center">
           <p className="font-bold text-amber-900">
             This faculty account is not connected to an

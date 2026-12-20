@@ -3,7 +3,9 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../context/AuthContext'
 import { useFtl } from '../../context/FtlContext'
 import { Card, PageHeader, Pill } from '../../components/ui'
-import { chairDashboardMetrics } from '../../data/sections'
+import { getSections } from '../../data/sections'
+import { getFaculty } from '../../data/facultyDirectory'
+import { getRooms } from '../../data/rooms'
 
 const departmentNames: Record<string, string> = {
   DIT: 'Information Technology',
@@ -25,23 +27,39 @@ export default function Dashboard() {
   )
 
   const lastName =
-    user?.name.split(' ').slice(-1)[0] ?? 'Chairperson'
+    user?.name?.trim().split(/\s+/).slice(-1)[0] ?? 'Chairperson'
+
+  const departmentSections = getSections().filter(
+    (section) => section.department === dept,
+  )
+
+  const activeFaculty = getFaculty().filter(
+    (member) =>
+      member.department === dept &&
+      member.status === 'Active',
+  )
+
+  const availableRooms = getRooms().filter(
+    (room) =>
+      room.department === dept &&
+      room.status === 'Available',
+  )
 
   const stats = [
     {
-      label: 'Scheduled sections',
-      value: `${chairDashboardMetrics.scheduledSections} / ${chairDashboardMetrics.totalSections}`,
-      note: 'Sections with published schedules',
+      label: 'Active sections',
+      value: `${departmentSections.filter((section) => section.status === 'Active').length} / ${departmentSections.length}`,
+      note: 'From Faculty & Sections',
     },
     {
-      label: 'Faculty teaching load',
-      value: `${chairDashboardMetrics.teachingUnits} units`,
-      note: `${chairDashboardMetrics.facultyWithLoad} faculty members`,
+      label: 'Active faculty',
+      value: String(activeFaculty.length),
+      note: 'Available for teaching assignment',
     },
     {
-      label: 'Schedule conflicts',
-      value: String(chairDashboardMetrics.conflicts),
-      note: 'Current schedule validation',
+      label: 'Available rooms',
+      value: String(availableRooms.length),
+      note: 'Rooms not under maintenance',
     },
   ]
 
@@ -76,7 +94,6 @@ export default function Dashboard() {
         subtitle={`Here is your ${departmentName} scheduling overview.`}
       />
 
-      {/* Dashboard Statistics */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {stats.map((stat) => (
           <Card key={stat.label}>
@@ -95,7 +112,6 @@ export default function Dashboard() {
         ))}
       </div>
 
-      {/* Schedule and FTL Status */}
       <div className="grid gap-3 md:grid-cols-2">
         <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 p-4">
           <div>
@@ -144,7 +160,6 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* Quick Navigation */}
       <Card>
         <h2 className="font-bold text-blue-950">
           Quick links
